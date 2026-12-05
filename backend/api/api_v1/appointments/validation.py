@@ -18,6 +18,7 @@ from api.api_v1.services.crud import orm_get_consultation_service, orm_get_servi
 
 from common.enums.enums_db import AppointmentStatus
 from core.models import Doctor, Service, Cabinet, Appointment, User, WorkSchedule
+from core.config import settings
 
 from .schemas import AppointmentCreate
 
@@ -114,6 +115,11 @@ async def is_slot_available(
     work_schedule: WorkSchedule,
     patient_id: int,
 ):
+    if appointment_create.starts_at <= datetime.now(tz=settings.timezone.europe_moscow):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Cannot book appointment in the past",
+        )
     if not work_schedule:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

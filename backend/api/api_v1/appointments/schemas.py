@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, field_serializer
+from pydantic import AwareDatetime, BaseModel, ConfigDict, field_serializer
 
 from api.api_v1.cabinets.schemas import CabinetRead
 from api.api_v1.doctors.schemas import DoctorRead, DoctorShortRead
@@ -32,8 +32,8 @@ class AppointmentBase(BaseModel):
 class AppointmentCreate(BaseModel):
     doctor_id: int
     service_id: int
-    starts_at: datetime
-    ends_at: datetime
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
 
 
 class AppointmentUpdate(BaseModel):
