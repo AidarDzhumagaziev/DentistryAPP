@@ -164,6 +164,7 @@ async def orm_has_prior_consultation(
     stmt = select(Appointment.id).where(
         Appointment.patient_id == patient_id,
         Appointment.service_id == consultation_service_id,
-        Appointment.starts_at < before,
+        Appointment.ends_at < before,
+        Appointment.status == AppointmentStatus.COMPLETED,
     )
     return await session.scalar(stmt)
