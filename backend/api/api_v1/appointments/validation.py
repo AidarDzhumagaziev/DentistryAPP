@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from logging import getLogger
 
 from fastapi import HTTPException, status
@@ -31,6 +31,12 @@ async def validate_appointment(
     doctor, service = await _get_appointment_entities(
         session=session, appointment_create=appointment_create
     )
+    expected_duration = timedelta(minutes=service.duration_min)
+    if appointment_create.ends_at - appointment_create.starts_at != expected_duration:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Appointment duration must match service duration",
+        )
     await check_consultation_for_service(
         session=session,
         service=service,
