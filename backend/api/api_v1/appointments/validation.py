@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from logging import getLogger
 
 from fastapi import HTTPException, status
@@ -18,6 +18,7 @@ from api.api_v1.services.crud import orm_get_consultation_service, orm_get_servi
 
 from common.enums.enums_db import AppointmentStatus
 from core.models import Doctor, Service, Cabinet, Appointment, User, WorkSchedule
+from core.config import settings
 
 from .schemas import AppointmentCreate
 
@@ -30,6 +31,12 @@ async def validate_appointment(
     doctor, service = await _get_appointment_entities(
         session=session, appointment_create=appointment_create
     )
+    expected_duration = timedelta(minutes=service.duration_min)
+    if appointment_create.ends_at - appointment_create.starts_at != expected_duration:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Appointment duration must match service duration",
+        )
     await check_consultation_for_service(
         session=session,
         service=service,
@@ -114,6 +121,11 @@ async def is_slot_available(
     work_schedule: WorkSchedule,
     patient_id: int,
 ):
+    if appointment_create.starts_at <= datetime.now(tz=settings.timezone.europe_moscow):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Cannot book appointment in the past",
+        )
     if not work_schedule:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
