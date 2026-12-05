@@ -224,6 +224,7 @@ async def cancelled_appointment_by_patient(
     user: User = Depends(require_role(RoleType.PATIENT)),
 ):
     await _ensure_owns_patient(appointment=appointment, current_user=user)
+    check_valid_status_for_cancelled(appointment)
     appointment = await orm_update_appointment_status(
         session=session,
         appointment=appointment,
