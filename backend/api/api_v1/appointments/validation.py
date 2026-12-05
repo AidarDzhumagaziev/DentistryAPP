@@ -252,6 +252,13 @@ def check_valid_status_for_set_no_show(appointment: Appointment):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot confirm appointment in status {appointment.status!r}",
         )
+    if appointment.starts_at + timedelta(minutes=10) > datetime.now(
+        tz=settings.timezone.europe_moscow
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot set no-show before start time",
+        )
 
 
 async def _ensure_owns_doctor(appointment: Appointment, current_user: User):
