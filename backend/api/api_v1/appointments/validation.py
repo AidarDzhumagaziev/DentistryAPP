@@ -247,6 +247,7 @@ def check_valid_status_for_set_no_show(appointment: Appointment):
         appointment.status == AppointmentStatus.CANCELLED
         or appointment.status == AppointmentStatus.COMPLETED
         or appointment.status == AppointmentStatus.SCHEDULED
+        or appointment.status == AppointmentStatus.NO_SHOW
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
