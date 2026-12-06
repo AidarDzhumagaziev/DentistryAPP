@@ -12,7 +12,9 @@ from core.models import Service
 from .schemas import ServiceCreate, ServiceRead, ServiceUpdate, ServiceUpdatePartial
 from .crud import (
     orm_create_service,
+    orm_get_consultation_service,
     orm_get_service_by_name,
+    orm_get_service_by_name_exclude_current_service,
     orm_get_services,
     orm_update_service,
 )
@@ -37,6 +39,16 @@ async def create_service(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Service {service_create.name} already exists",
         )
+    if service_create.is_consultation is True:
+        consultation = await orm_get_consultation_service(
+            session=session,
+            specialization_id=service_create.specialization_id,
+        )
+        if consultation:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Specialization already has a consultation",
+            )
     return await orm_create_service(session, service_create)
 
 
@@ -65,6 +77,29 @@ async def update_service(
     service_update: ServiceUpdate,
     service: Service = Depends(service_by_id),
 ):
+    if service_update.name:
+        conflict = await orm_get_service_by_name_exclude_current_service(
+            session=session, name=service_update.name, current_service_id=service.id
+        )
+        if conflict:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Service already exists"
+            )
+    changes = service_update.model_dump(exclude_unset=True)
+
+    specialization_id = changes.get("specialization_id", service.specialization_id)
+    is_consultation = changes.get("is_consultation", service.is_consultation)
+    if is_consultation is True:
+        consultation = await orm_get_consultation_service(
+            session=session,
+            specialization_id=specialization_id,
+            current_service_id=service.id,
+        )
+        if consultation:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Specialization already has a consultation",
+            )
     return await orm_update_service(
         session=session, service_update=service_update, service=service
     )
@@ -80,6 +115,31 @@ async def update_service_partial(
     service_update: ServiceUpdatePartial,
     service: Service = Depends(service_by_id),
 ):
+    if service_update.name:
+        conflict = await orm_get_service_by_name_exclude_current_service(
+            session=session, name=service_update.name, current_service_id=service.id
+        )
+        if conflict:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Service name already exists",
+            )
+    changes = service_update.model_dump(exclude_unset=True)
+
+    specialization_id = changes.get("specialization_id", service.specialization_id)
+    is_consultation = changes.get("is_consultation", service.is_consultation)
+    if is_consultation is True:
+        consultation = await orm_get_consultation_service(
+            session=session,
+            specialization_id=specialization_id,
+            current_service_id=service.id,
+        )
+        if consultation:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Specialization already has a consultation",
+            )
+
     return await orm_update_service(
         session=session, service_update=service_update, service=service, partial=True
     )
