@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { handleResponse, getErrorMessage } from '../../utils/errors';
 
 function LoginPage(){
     const [email, setEmail] = useState('');
@@ -16,21 +17,30 @@ function LoginPage(){
 
     function handleSubmit(e) {
         e.preventDefault();
+        setError(null);
         fetch('/api/v1/auth/login/', {
             method: 'POST',
-            body: new URLSearchParams({ username: email.trim().toLowerCase(), password: password }),
+            body: new URLSearchParams({
+                username: email.trim().toLowerCase(),
+                password: password,
+            }),
         })
-        .then((response) =>{
-            if (!response.ok) {
-                throw new Error('Сервер ответил ошибкой');
-            }
-            return response.json();
-        })
+        .then(handleResponse)
         .then((data) => {
-            login(data.access_token, data.refresh_token)
+            if (!data?.access_token || !data?.refresh_token) {
+                throw new Error('Некорректный ответ сервера');
+            }
+
+            login(data.access_token, data.refresh_token);
             navigate(from.pathname, { state: from.state });
         })
-        .catch(() => setError('Неверный email или пароль'))
+        .catch((err) => {
+            if (err.status === 401) {
+                setError('Неверный email или пароль');
+                return;
+            }
+            setError(getErrorMessage(err, 'Не удалось выполнить вход'));
+        });
     }
 
     return (

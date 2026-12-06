@@ -36,6 +36,8 @@ function AdminPage(){
     const [section, setSection] = useState('services');
     const [editingId, setEditingId] = useState(null);
     const [filterId, setFilterId] = useState(null);
+    const [formError, setFormError] = useState(null);
+    const [isSaving, setIsSaving] = useState(false);
 
     function getSectionClass(id) {
         if (id === section) {
@@ -44,6 +46,7 @@ function AdminPage(){
         return styles.menuItem
     }
     function resetForm() {
+        setFormError(null);
         setName('');
         setDescription('');
         setPrice('');
@@ -64,6 +67,7 @@ function AdminPage(){
         }
     }
     function startEdit(service) {
+        setFormError(null);
         setName(service.name);
         setDescription(service.description);
         setPrice(Number(service.price_from));
@@ -76,19 +80,62 @@ function AdminPage(){
         setEditingId(service.id);
         setShowForm(true);
     }
-    function handleSubmit(e){
+    function translateError(detail) {
+        if (typeof detail !== 'string') {
+            return 'Не удалось сохранить услугу';
+        }
+
+        if (detail.includes('already exists')) {
+            return 'Услуга с таким названием уже существует';
+        }
+
+        if (detail.includes('Service not found')) {
+            return 'Услуга не найдена';
+        }
+
+        if (detail.includes('Specialization not found')) {
+            return 'Специальность не найдена';
+        }
+
+        if (detail.includes('Not authenticated')) {
+            return 'Необходимо авторизоваться';
+        }
+
+        if (detail.includes('Forbidden')) {
+            return 'Недостаточно прав для выполнения операции';
+        }
+
+        return 'Не удалось сохранить услугу. Проверьте введённые данные';
+    }
+    function handleSubmit(e) {
         e.preventDefault();
+
+        if (isSaving) return;
+
+        setFormError(null);
+
         if (isConsultation && needConsult) {
-            alert('Консультации не может требоваться консультация — снимите одну из галочек');
+            setFormError(
+                'Консультация не может требовать предварительной консультации. Снимите одну из галочек.'
+            );
             return;
         }
-        const otherConsultation = services.find((s) =>
-            s.is_consultation && s.specialization_id === Number(specializationId) && s.id !== editingId
+
+        const otherConsultation = services.find(
+            (s) =>
+                s.is_consultation &&
+                s.specialization_id === Number(specializationId) &&
+                s.id !== editingId
         );
+
         if (isConsultation && otherConsultation) {
-            alert(`У этой специальности уже есть консультация: «${otherConsultation.name}»`);
+            setFormError(
+                `Для этой специальности уже существует консультация «${otherConsultation.name}».`
+            );
             return;
         }
+
+        setIsSaving(true);
         const url = editingId ? `/api/v1/services/${editingId}/` : '/api/v1/services/';
         const method = editingId ? 'PUT' : 'POST';
 
@@ -107,11 +154,77 @@ function AdminPage(){
                 is_consultation: isConsultation,
             })
         })
-        .then((response) => {
+        .then(async (response) => {
+            const data = await response.json().catch(() => null);
+
             if (!response.ok) {
-                throw new Error('Сервер ответил ошибкой');
+                if (response.status >= 500) {
+                    throw new Error('Внутренняя ошибка сервера');
+                }
+
+                if (Array.isArray(data?.detail)) {
+                    const fields = {
+                        name: 'Название',
+                        description: 'Описание',
+                        price_from: 'Стоимость',
+                        duration_min: 'Длительность приёма',
+                        buffer_min: 'Перерыв между приёмами',
+                        cabinet_type: 'Тип кабинета',
+                        specialization_id: 'Специальность',
+                    };
+
+                    const messages = data.detail.map((err) => {
+                        const field = fields[err.loc?.at(-1)] || 'Поле';
+                        switch (err.type) {
+                            case 'missing':
+                                return `Заполните поле «${field}»`;
+
+                            case 'greater_than':
+                                return `Значение поля «${field}» должно быть больше ${err.ctx?.gt}`;
+
+                            case 'greater_than_equal':
+                                return `Значение поля «${field}» должно быть не меньше ${err.ctx?.ge}`;
+
+                            case 'less_than':
+                                return `Значение поля «${field}» должно быть меньше ${err.ctx?.lt}`;
+
+                            case 'less_than_equal':
+                                return `Значение поля «${field}» должно быть не больше ${err.ctx?.le}`;
+
+                            case 'string_too_short':
+                                return `В поле «${field}» недостаточно символов`;
+
+                            case 'string_too_long':
+                                return `В поле «${field}» слишком много символов`;
+
+                            case 'int_parsing':
+                            case 'int_type':
+                            case 'int_from_float':
+                                return `Введите целое число в поле «${field}»`;
+
+                            case 'float_parsing':
+                            case 'float_type':
+                                return `Введите число в поле «${field}»`;
+
+                            case 'enum':
+                                return `Выберите допустимое значение поля «${field}»`;
+
+                            default:
+                                return `Некорректное значение поля «${field}»`;
+                        }
+                    });
+
+                    throw new Error(messages.join('. '));
+                }
+
+                throw new Error(translateError(data?.detail));
             }
-            return response.json();
+
+            if (!data) {
+                throw new Error('Сервер вернул некорректный ответ');
+            }
+
+            return data;
         })
         .then((data) => {
             if (editingId) {
@@ -121,7 +234,14 @@ function AdminPage(){
             }
             resetForm();
         })
-        .catch(() => alert('Не удалось сохранить услугу'));
+        .catch((err) => {
+            setFormError(
+                err instanceof TypeError
+                    ? 'Не удалось подключиться к серверу'
+                    : err.message
+            );
+        })
+        .finally(() => setIsSaving(false));
     }
 
     useEffect(() => {
@@ -237,7 +357,18 @@ function AdminPage(){
                             <input type="checkbox" checked={isConsultation} onChange={(e) => setIsConsultation(e.target.checked)} />
                             Это консультация специальности
                         </label>
-                        <button type="submit" className={styles.submit}>{editingId ? 'Сохранить' : 'Добавить'}</button>
+                        {formError && (
+                            <p className={styles.formError} role="alert">
+                                {formError}
+                            </p>
+                        )}
+
+                        <button
+                            type="submit"
+                            className={styles.submit}
+                            disabled={isSaving}>
+                            {isSaving ? 'Сохранение...' : editingId ? 'Сохранить' : 'Добавить'}
+                        </button>
                     </form>
                 </div>)}
                 <div className={styles.filtersRow}>
