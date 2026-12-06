@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { authFetch } from '../../api/client';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import { formatPhone } from '../../utils/phone';
 import styles from './AdminPage.module.css';
 
@@ -19,12 +20,7 @@ function searchUrl(query) {
 }
 
 function loadPatients(query) {
-    return authFetch(searchUrl(query)).then((response) => {
-        if (!response.ok) {
-            throw new Error('Сервер ответил ошибкой');
-        }
-        return response.json();
-    });
+    return authFetch(searchUrl(query)).then(handleResponse);
 }
 
 function PatientCard({ user, onClose }) {
@@ -38,17 +34,12 @@ function PatientCard({ user, onClose }) {
 
     useEffect(() => {
         authFetch(`/api/v1/patients/${user.id}/`)
-            .then((response) => {
-                if (response.status === 404) {
-                    return null;
-                }
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
-            .then(setPatient)
-            .catch(() => setLoadError('Не удалось загрузить анкету'));
+        .then((response) => response.status === 404 ? null : handleResponse(response))
+        .then(setPatient)
+        .catch((err) => {
+            const message = getErrorMessage(err, 'Не удалось загрузить анкету');
+            setLoadError(`Загрузка анкеты. ${message}`);
+        });
     }, [user.id]);
 
     function startEdit() {
@@ -65,7 +56,7 @@ function PatientCard({ user, onClose }) {
             setFormError('Укажите дату рождения');
             return;
         }
-
+        setFormError(null);
         const data = {
             birth_date: birthDate,
             allergies: allergies.trim() || 'Нет',
@@ -78,17 +69,15 @@ function PatientCard({ user, onClose }) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
         })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
+            .then(handleResponse)
             .then((saved) => {
                 setPatient(saved);
                 setIsEditing(false);
             })
-            .catch(() => setFormError('Не удалось сохранить анкету'));
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось сохранить анкету');
+                setFormError(`Сохранение анкеты. ${message}`);
+            });
     }
 
     return (
@@ -98,7 +87,7 @@ function PatientCard({ user, onClose }) {
                 <button type="button" className="secondary" onClick={onClose}>Закрыть</button>
             </div>
 
-            {loadError && <p className={styles.formError}>{loadError}</p>}
+            {loadError && <p className={styles.formError} role="alert">{loadError}</p>}
             {patient === undefined && !loadError && <p>Загрузка…</p>}
 
             {patient === null && !isEditing && (
@@ -140,7 +129,7 @@ function PatientCard({ user, onClose }) {
                         Хронические заболевания
                         <input className={styles.input} value={chronic} onChange={(e) => setChronic(e.target.value)} placeholder="Нет" />
                     </label>
-                    {formError && <p className={styles.formError}>{formError}</p>}
+                    {formError && <p className={styles.formError} role="alert">{formError}</p>}
                     <div className={styles.rowActions}>
                         <button type="button" className="secondary" onClick={() => setIsEditing(false)}>Отмена</button>
                         <button type="submit">Сохранить</button>
@@ -161,7 +150,10 @@ function AdminPatients() {
     useEffect(() => {
         loadPatients('')
             .then(setPatients)
-            .catch(() => setError('Не удалось загрузить пациентов'))
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось загрузить пациентов');
+                setError(`Загрузка пациентов. ${message}`);
+            })
             .finally(() => setIsLoading(false));
     }, []);
 
@@ -170,7 +162,10 @@ function AdminPatients() {
         setError(null);
         loadPatients(query)
             .then(setPatients)
-            .catch(() => setError('Не удалось найти пациентов'));
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось найти пациентов');
+                setError(`Поиск пациентов. ${message}`);
+            });
     }
 
     if (isLoading) {
@@ -197,7 +192,7 @@ function AdminPatients() {
                 <button type="submit">Найти</button>
             </form>
 
-            {error && <p className={styles.formError}>{error}</p>}
+            {error && <p className={styles.formError} role="alert">{error}</p>}
 
             {patients.length === 0 && !error && (
                 <p className={styles.empty}>Никого не нашли.</p>

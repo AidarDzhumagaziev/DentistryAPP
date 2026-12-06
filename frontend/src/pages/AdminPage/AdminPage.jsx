@@ -1,4 +1,5 @@
 import { getJson, authFetch } from '../../api/client';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import styles from './AdminPage.module.css';
 import { useState, useEffect } from 'react';
 import AdminCabinets from './AdminCabinets';
@@ -252,26 +253,36 @@ function AdminPage(){
     }, []);
 
     const [specializations, setSpecializations] = useState([]);
-        useEffect(() => {
+    const [specializationsError, setSpecializationsError] = useState(null);
+    const [deleteError, setDeleteError] = useState(null);
+
+    useEffect(() => {
         getJson('/api/v1/specializations/')
-        .then((data) => setSpecializations(data));
+            .then(setSpecializations)
+            .catch((err) => {
+                setSpecializationsError(
+                    getErrorMessage(err, 'Не удалось загрузить специальности')
+                );
+            });
     }, []);
     const shownServices = services.filter((service) => filterId === null || service.specialization_id === filterId);
 
 
-    function deleteService(id){
+    function deleteService(id) {
         if (!confirm('Удалить услугу?')) return;
 
-        authFetch(`/api/v1/services/${id}/`, {
-            method: 'DELETE',
-        })
-        .then((response) =>{
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                setServices(services.filter((s) => s.id !== id));
+        setDeleteError(null);
+
+        authFetch(`/api/v1/services/${id}/`, { method: 'DELETE' })
+            .then(async (response) => {
+                if (!response.ok) await handleResponse(response);
+
+                setServices((current) => current.filter((service) => service.id !== id));
             })
-        .catch(() => alert('Не удалось удалить услугу'))
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось удалить услугу');
+                setDeleteError(`Удаление услуги. ${message}`);
+            });
     }
     if (isLoading) {
         return <p>Загрузка…</p>;
@@ -298,6 +309,9 @@ function AdminPage(){
                         {showForm ? 'Отмена' : 'Добавить услугу'}
                     </button>
                 </div>
+                {deleteError && (
+                    <p className="errorMessage" role="alert">{deleteError}</p>
+                )}
 
                 {showForm && (<div className={styles.formCard}>
                     <h2>{editingId ? 'Изменить услугу' : 'Новая услуга'}</h2>
@@ -366,18 +380,24 @@ function AdminPage(){
                         <button
                             type="submit"
                             className={styles.submit}
-                            disabled={isSaving}>
+                            disabled={isSaving || Boolean(specializationsError)}>
                             {isSaving ? 'Сохранение...' : editingId ? 'Сохранить' : 'Добавить'}
                         </button>
                     </form>
                 </div>)}
-                <div className={styles.filtersRow}>
-                    <FilterButtons
-                        items={specializations}
-                        selectedId={filterId}
-                        onSelect={setFilterId}
-                    />
-                </div>
+                {specializationsError ? (
+                    <p className="errorMessage" role="alert">
+                        Фильтры и сохранение услуги недоступны. {specializationsError}
+                    </p>
+                ) : (
+                    <div className={styles.filtersRow}>
+                        <FilterButtons
+                            items={specializations}
+                            selectedId={filterId}
+                            onSelect={setFilterId}
+                        />
+                    </div>
+                )}
                 <div className={styles.tableWrap}>
                 <table className={styles.table}>
                     <thead>

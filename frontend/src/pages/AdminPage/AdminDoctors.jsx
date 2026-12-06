@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { authFetch, getJson } from '../../api/client';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import { initials } from '../../utils/initials';
 import { plural } from '../../utils/plural';
 import { formatPhone } from '../../utils/phone';
@@ -27,6 +28,7 @@ function AdminDoctors() {
     const [photoUrl, setPhotoUrl] = useState('');
     const [specIds, setSpecIds] = useState([]);
     const [formError, setFormError] = useState(null);
+    const [isSaving, setIsSaving] = useState(false);
 
     useEffect(() => {
         Promise.all([getJson('/api/v1/doctors/'), getJson('/api/v1/specializations/')])
@@ -34,7 +36,10 @@ function AdminDoctors() {
                 setDoctors(doctorsData);
                 setSpecializations(specsData);
             })
-            .catch(() => setError('Не удалось загрузить врачей'))
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось загрузить данные');
+                setError(`Загрузка врачей и специальностей. ${message}`);
+            })
             .finally(() => setIsLoading(false));
     }, []);
 
@@ -77,6 +82,7 @@ function AdminDoctors() {
 
     function handleSubmit(e) {
         e.preventDefault();
+        if (isSaving) return;
         if (isCreating) {
             if (!fullName.trim()) {
                 setFormError('Укажите ФИО врача');
@@ -115,20 +121,14 @@ function AdminDoctors() {
         const body = isCreating
             ? { ...doctorData, user: { full_name: fullName.trim(), phone: '+7' + phoneDigits, email: email.trim().toLowerCase() } }
             : doctorData;
-
+            setFormError(null);
+            setIsSaving(true);
         authFetch(url, {
             method: isCreating ? 'POST' : 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
         })
-            .then((response) => {
-                if (!response.ok) {
-                    return response.json().then((data) => {
-                        throw new Error(data.detail);
-                    });
-                }
-                return response.json();
-            })
+            .then(handleResponse)
             .then((saved) => {
                 if (isCreating) {
                     setDoctors([...doctors, saved]);
@@ -137,14 +137,22 @@ function AdminDoctors() {
                 }
                 closeForm();
             })
-            .catch((err) => setFormError(createErrors[err.message] || 'Не удалось сохранить врача'));
+            .catch((err) => {
+            const knownMessage = err.status < 500 &&
+                typeof err.detail === 'string' &&
+                Object.hasOwn(createErrors, err.detail)
+                ? createErrors[err.detail]
+                : null;
+                setFormError(knownMessage || getErrorMessage(err, 'Не удалось сохранить врача'));
+            })
+            .finally(() => setIsSaving(false));
     }
 
     if (isLoading) {
         return <p>Загрузка…</p>;
     }
     if (error) {
-        return <p>{error}</p>;
+        return <p className="errorMessage" role="alert">{error}</p>;
     }
 
     const editingDoctor = doctors.find((d) => d.user_id === editingId);
@@ -204,10 +212,10 @@ function AdminDoctors() {
                             </label>
                         ))}
                     </div>
-                    {formError && <p className={styles.formError}>{formError}</p>}
+                    {formError && <p className={styles.formError} role="alert">{formError}</p>}
                     <div className={styles.rowActions}>
                         <button type="button" className="secondary" onClick={closeForm}>Отмена</button>
-                        <button type="submit">{isCreating ? 'Добавить' : 'Сохранить'}</button>
+                        <button type="submit" disabled={isSaving}>{isSaving ? 'Сохраняем…' : isCreating ? 'Добавить' : 'Сохранить'}</button>
                     </div>
                 </form>
             )}

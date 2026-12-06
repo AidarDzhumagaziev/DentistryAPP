@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { authFetch, getJson } from '../../api/client';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import styles from './AdminPage.module.css';
 
 const cabinetTypes = [
@@ -19,6 +20,8 @@ function AdminCabinets() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [formError, setFormError] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [number, setNumber] = useState('');
@@ -27,7 +30,10 @@ function AdminCabinets() {
   useEffect(() => {
     getJson('/api/v1/cabinets/')
       .then((data) => setCabinets(data))
-      .catch(() => setLoadError('Не удалось загрузить кабинеты'))
+      .catch((err) => {
+        const message = getErrorMessage(err, 'Не удалось загрузить кабинеты');
+        setLoadError(`Загрузка кабинетов. ${message}`);
+      })
       .finally(() => setIsLoading(false));
   }, []);
 
@@ -54,6 +60,7 @@ function AdminCabinets() {
 
   function handleSubmit(e) {
     e.preventDefault();
+    if (isSaving) return;
     const value = Number(number);
 
     if (!Number.isInteger(value) || value <= 0) {
@@ -68,52 +75,60 @@ function AdminCabinets() {
     const url = editingId ? `/api/v1/cabinets/${editingId}/` : '/api/v1/cabinets/';
     const method = editingId ? 'PUT' : 'POST';
 
+    setFormError(null);
+    setIsSaving(true);
+
     authFetch(url, {
-      method: method,
+      method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ number: value, type: type }),
+      body: JSON.stringify({ number: value, type }),
     })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error('Сервер ответил ошибкой');
-        }
-        return response.json();
-      })
+      .then(handleResponse)
       .then((data) => {
-        if (editingId) {
-          setCabinets(cabinets.map((item) => (item.id === data.id ? data : item)));
-        } else {
-          setCabinets([...cabinets, data]);
-        }
+        setCabinets((current) =>
+          editingId
+            ? current.map((item) => item.id === data.id ? data : item)
+            : [...current, data]
+        );
         resetForm();
       })
-      .catch(() => setFormError('Не удалось сохранить кабинет'));
+      .catch((err) => {
+        const message = getErrorMessage(err, 'Не удалось сохранить кабинет');
+        setFormError(`Сохранение кабинета. ${message}`);
+      })
+      .finally(() => setIsSaving(false));
   }
 
   function remove(id) {
-    if (!confirm('Удалить кабинет?')) {
-      return;
-    }
+    if (!confirm('Удалить кабинет?')) return;
+
+    setDeleteError(null);
+
     authFetch(`/api/v1/cabinets/${id}/`, { method: 'DELETE' })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error('Сервер ответил ошибкой');
-        }
-        setCabinets(cabinets.filter((item) => item.id !== id));
+      .then(async (response) => {
+        if (!response.ok) await handleResponse(response);
+
+        setCabinets((current) => current.filter((item) => item.id !== id));
       })
-      .catch(() => alert('Не удалось удалить кабинет: возможно, он занят в графике'));
+      .catch((err) => {
+        const message = getErrorMessage(err, 'Не удалось удалить кабинет');
+        setDeleteError(`Удаление кабинета. ${message}`);
+      });
   }
   if (isLoading) {
     return <p>Загрузка…</p>;
   }
 
   if (loadError) {
-    return <p>{loadError}</p>;
+    return <p className="errorMessage" role="alert">{loadError}</p>;
   }
   return (
     <div>
       <div className={styles.top}>
         <h1>Кабинеты</h1>
+        {deleteError && (
+          <p className="errorMessage" role="alert">{deleteError}</p>
+        )}
         <button onClick={startCreate}>Добавить кабинет</button>
       </div>
 
@@ -139,9 +154,9 @@ function AdminCabinets() {
                 ))}
               </select>
             </label>
-            {formError && <p className={styles.formError}>{formError}</p>}
+            {formError && <p className={styles.formError} role="alert">{formError}</p>}
             <div className={styles.rowActions}>
-              <button type="submit" className={styles.submit}>{editingId ? 'Сохранить' : 'Добавить'}</button>
+              <button type="submit" className={styles.submit} disabled={isSaving}>{isSaving ? 'Сохраняем…' : editingId ? 'Сохранить' : 'Добавить'}</button>
               <button type="button" className="secondary" onClick={resetForm}>Отмена</button>
             </div>
           </form>

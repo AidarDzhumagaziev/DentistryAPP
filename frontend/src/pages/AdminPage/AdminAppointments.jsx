@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import { authFetch, getJson } from '../../api/client';
 import { statusNames } from '../../data/mockAppointments';
 import FilterButtons from '../../components/FilterButtons/FilterButtons';
@@ -17,12 +18,7 @@ function formatDateTime(value) {
 }
 
 function loadAllAppointments() {
-    return authFetch('/api/v1/admin/appointments/?limit=1000').then((response) => {
-        if (!response.ok) {
-            throw new Error('Сервер ответил ошибкой');
-        }
-        return response.json();
-    });
+    return authFetch('/api/v1/admin/appointments/?limit=1000').then(handleResponse);
 }
 
 function AdminAppointments() {
@@ -32,6 +28,7 @@ function AdminAppointments() {
     const [appointments, setAppointments] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [statusError, setStatusError] = useState(null);
     const [date, setDate] = useState('');
 
     useEffect(() => {
@@ -40,22 +37,27 @@ function AdminAppointments() {
                 setDoctors(doctorsData);
                 setAppointments(appointmentsData);
             })
-            .catch(() => setError('Не удалось загрузить записи'))
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось загрузить данные');
+                setError(`Загрузка записей и врачей. ${message}`);
+            })
             .finally(() => setIsLoading(false));
     }, []);
 
     function changeStatus(id, action) {
+        setStatusError(null);
+
         authFetch(`/api/v1/appointments/${id}/${action}`, { method: 'PATCH' })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
+            .then(handleResponse)
             .then((updated) => {
-                setAppointments(appointments.map((a) => (a.id === id ? updated : a)));
+                setAppointments((current) =>
+                    current.map((item) => item.id === id ? updated : item)
+                );
             })
-            .catch(() => alert('Не удалось изменить статус записи'));
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось изменить статус записи');
+                setStatusError(`Изменение статуса записи. ${message}`);
+            });
     }
 
     function cancelAppointment(id) {
@@ -69,7 +71,7 @@ function AdminAppointments() {
         return <p>Загрузка…</p>;
     }
     if (error) {
-        return <p>{error}</p>;
+        return <p className="errorMessage" role="alert">{error}</p>;
     }
 
     const shown = appointments.filter((a) =>
@@ -84,6 +86,9 @@ function AdminAppointments() {
             <div className={styles.top}>
                 <h1>Записи</h1>
             </div>
+            {statusError && (
+                <p className="errorMessage" role="alert">{statusError}</p>
+            )}
 
             <div className={styles.toolbar}>
                 <div className={styles.formGrid}>
