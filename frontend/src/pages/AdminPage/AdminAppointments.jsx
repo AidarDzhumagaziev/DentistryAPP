@@ -20,7 +20,11 @@ function formatDateTime(value) {
 function loadAllAppointments() {
     return authFetch('/api/v1/admin/appointments/?limit=1000').then(handleResponse);
 }
-
+function normalizePhone(digits) {
+    return digits.length === 11 && digits.startsWith('8')
+        ? '7' + digits.slice(1)
+        : digits;
+}
 function AdminAppointments() {
     const [doctors, setDoctors] = useState([]);
     const [doctorId, setDoctorId] = useState('');
@@ -30,6 +34,7 @@ function AdminAppointments() {
     const [error, setError] = useState(null);
     const [statusError, setStatusError] = useState(null);
     const [date, setDate] = useState('');
+    const [query, setQuery] = useState('');
 
     useEffect(() => {
         Promise.all([getJson('/api/v1/doctors/'), loadAllAppointments()])
@@ -74,11 +79,26 @@ function AdminAppointments() {
         return <p className="errorMessage" role="alert">{error}</p>;
     }
 
-    const shown = appointments.filter((a) =>
-        (doctorId === '' || String(a.doctor.user_id) === doctorId) &&
-        (status === null || a.status === status) &&
-        (date === '' || a.starts_at.slice(0, 10) === date)
-    );
+    const normalizedQuery = query.trim().toLocaleLowerCase('ru-RU').replace(/\s+/g, ' ');
+    const queryDigits = normalizedQuery.replace(/\D/g, '');
+    const isPhoneQuery = queryDigits.length > 0 && /^[+\d\s()-]+$/.test(normalizedQuery);
+
+    const shown = appointments.filter((appointment) => {
+        const patient = appointment.patient.user;
+        const fullName = (patient.full_name ?? '').trim().toLocaleLowerCase('ru-RU').replace(/\s+/g, ' ');
+        const phone = (patient.phone ?? '').replace(/\D/g, '');
+
+        const matchesText = isPhoneQuery
+            ? normalizePhone(phone).includes(normalizePhone(queryDigits))
+            : normalizedQuery.split(' ').every((word) => fullName.includes(word));
+
+        return (
+            matchesText &&
+            (doctorId === '' || String(appointment.doctor.user_id) === doctorId) &&
+            (status === null || appointment.status === status) &&
+            (date === '' || appointment.starts_at.slice(0, 10) === date)
+        );
+    });
     shown.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
 
     return (
@@ -92,6 +112,16 @@ function AdminAppointments() {
 
             <div className={styles.toolbar}>
                 <div className={styles.formGrid}>
+                    <label className={styles.field}>
+                        Поиск по пациенту
+                        <input
+                            type="search"
+                            className={styles.input}
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder="ФИО или телефон"
+                        />
+                    </label>
                     <label className={styles.field}>
                         Врач
                         <select className={styles.input} value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
@@ -116,7 +146,9 @@ function AdminAppointments() {
             </div>
 
             {shown.length === 0 && (
-                <p className={styles.empty}>{status === 'scheduled' ? 'Все записи подтверждены.' : 'Записей нет.'}</p>
+                <p className={styles.empty}>
+                    {normalizedQuery ? 'Записи не найдены.' : 'Нет записей по выбранным фильтрам.'}
+                </p>
             )}
 
             {shown.length > 0 && (
