@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from common.enums.enums_db import CabinetType
 
@@ -9,8 +9,8 @@ class ServiceBase(BaseModel):
     name: str = Field(max_length=150)
     specialization_id: int = Field(gt=0)
     description: str
-    price_from: Decimal = Field(ge=0, decimal_places=2)
-    duration_min: int
+    price_from: Decimal = Field(gt=0, decimal_places=2)
+    duration_min: int = Field(gt=0)
     buffer_min: int = Field(ge=0, le=60, default=15)
     requires_consultation: bool = False
     is_consultation: bool = False
@@ -38,3 +38,10 @@ class ServiceUpdatePartial(ServiceCreate):
     buffer_min: int | None = None  # type: ignore[assignment]
     requires_consultation: bool | None = None  # type: ignore[assignment]
     cabinet_type: CabinetType | None = None  # type: ignore[assignment]
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def reject_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Field cannot be null")
+        return value
