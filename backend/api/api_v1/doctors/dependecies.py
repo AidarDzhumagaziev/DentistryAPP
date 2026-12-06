@@ -12,8 +12,11 @@ from core.models import Doctor
 
 async def get_all_doctors(
     session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
+    specialization_id: Annotated[int, Path] | None = None,
 ) -> Sequence[Doctor]:
-    doctors = await orm_get_doctors(session=session, is_active=True)
+    doctors = await orm_get_doctors(
+        session=session, is_active=True, specialization_id=specialization_id
+    )
     return doctors
 
 
