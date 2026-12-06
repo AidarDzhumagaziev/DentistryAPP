@@ -93,3 +93,14 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background-color: var(--color-primary);
   color: var(--color-white);
 }
+
+.errorMessage {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 12px;
+    color: #b91c1c;
+    padding: 14px 18px;
+    font-size: 14px;
+    font-weight: 500;
+    margin: 12px 0;
+}

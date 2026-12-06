@@ -4,6 +4,7 @@ import styles from './ServicesPage.module.css';
 import { useState, useEffect} from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { getErrorMessage } from '../../utils/errors';
 
 function ServicesPage() {
   
@@ -11,21 +12,29 @@ function ServicesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   const { role } = useAuth();
-  const canBook = role !== 'doctor' && role !== 'admin';
-
-  const [services, setServices] = useState([]);
-  useEffect(() => {
-  getJson('/api/v1/services/')
-  .then((data) => setServices(data))
-  .catch(() => setError('Не удалось загрузить услуги'))
-  .finally(() => setIsLoading(false));
-}, []);
-
+  const [specializationsError, setSpecializationsError] = useState(null);
   const [specializations, setSpecializations] = useState([]);
-    useEffect(() => {
+  const canBook = role !== 'doctor' && role !== 'admin';
+  const [services, setServices] = useState([]);
+
+  useEffect(() => {
+      getJson('/api/v1/services/')
+          .then((data) => setServices(data))
+          .catch((err) => {
+              setError(getErrorMessage(err, 'Не удалось загрузить услуги'));
+          })
+          .finally(() => setIsLoading(false));
+  }, []);
+
+  useEffect(() => {
       getJson('/api/v1/specializations/')
-      .then((data) => setSpecializations(data));
-    }, []);
+          .then((data) => setSpecializations(data))
+          .catch((err) => {
+              setSpecializationsError(
+                  getErrorMessage(err, 'Не удалось загрузить специальности')
+              );
+          });
+  }, []);
 
   const shownServices = services.filter((service) => selectedId === null  || selectedId === service.specialization_id);
   const urgentServices = shownServices.filter((s) => s.name === 'Острая боль');
@@ -37,7 +46,7 @@ function ServicesPage() {
   }
 
   if (error) {
-  return <p>{error}</p>;
+  return <p className="errorMessage" role="alert">{error}</p>;
   }
 
   function getSpecName(id) {
@@ -47,7 +56,17 @@ function ServicesPage() {
   return (
     <div className={styles.page}>
       <h1>Услуги и цены</h1>
-      <FilterButtons items={specializations} selectedId={selectedId} onSelect={setSelectedId} />
+      {specializationsError ? (
+          <p className="errorMessage" role="alert">
+              Фильтры недоступны. {specializationsError}
+          </p>
+      ) : (
+          <FilterButtons
+              items={specializations}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+          />
+      )}
       <div className={styles.grid}>
       {sortedServices.map((service) => (
         <div key={service.id} className={service.name === 'Острая боль' ? `${styles.card} ${styles.urgent}` : styles.card}>

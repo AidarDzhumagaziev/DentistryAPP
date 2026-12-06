@@ -1,6 +1,7 @@
 import { statusNames } from '../../data/mockAppointments';
 import { useState, useEffect } from 'react';
 import { authFetch } from '../../api/client';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import MedicalRecord from '../../components/MedicalRecord/MedicalRecord';
 
 import styles from './DoctorCabinetPage.module.css';
@@ -15,12 +16,7 @@ function isFilled(text) {
     return value !== '' && value !== 'нет';
 }
 function loadAppointments() {
-    return authFetch('/api/v1/doctors/me/appointments').then((response) => {
-        if (!response.ok) {
-            throw new Error('Сервер ответил ошибкой');
-        }
-        return response.json();
-    });
+    return authFetch('/api/v1/doctors/me/appointments').then(handleResponse);
 }
 function canMark(appointment) {
     const started = new Date(appointment.starts_at) <= Date.now();
@@ -32,11 +28,15 @@ function DoctorCabinetPage() {
     const [day, setDay] = useState(formatDate(new Date()));
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [statusError, setStatusError] = useState(null);
 
     useEffect(() => {
         loadAppointments()
             .then((data) => setAppointments(data))
-            .catch(() => setError('Не удалось загрузить приёмы'))
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось загрузить приёмы');
+                setError(`Загрузка приёмов. ${message}`);
+            })
             .finally(() => setIsLoading(false));
     }, []);
 
@@ -50,17 +50,19 @@ function DoctorCabinetPage() {
     dayAppointments.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
 
     function changeStatus(id, action) {
+        setStatusError(null);
+
         authFetch(`/api/v1/appointments/${id}/${action}`, { method: 'PATCH' })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
+            .then(handleResponse)
             .then((updated) => {
-                setAppointments(appointments.map((a) => (a.id === id ? updated : a)));
+                setAppointments((current) =>
+                    current.map((a) => a.id === id ? updated : a)
+                );
             })
-            .catch(() => alert('Не удалось изменить статус'));
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось изменить статус');
+                setStatusError(`Изменение статуса приёма. ${message}`);
+            });
     }
 
     function markNoShow(id) {
@@ -73,12 +75,15 @@ function DoctorCabinetPage() {
         return <p>Загрузка…</p>;
     }
     if (error) {
-        return <p>{error}</p>;
+        return <p className="errorMessage" role="alert">{error}</p>;
     }
     return (
         <div>
             <div className={styles.top}>
                 <h1>Приёмы на {new Date(day).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</h1>
+                {statusError && (
+                    <p className="errorMessage" role="alert">{statusError}</p>
+                )}
                 <div className={styles.arrows}>
                     <button className={styles.arrow} onClick={() => shiftDay(-1)}>‹</button>
                     <input className={styles.dateInput} type="date" value={day} onChange={(e) => {

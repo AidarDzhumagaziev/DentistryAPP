@@ -6,6 +6,7 @@ import styles from './AccountPage.module.css';
 import HealthForm from '../../components/HealthForm/HealthForm';
 import { CLINIC } from '../../data/clinic';
 import { formatPhone } from '../../utils/phone';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import MedicalRecord from '../../components/MedicalRecord/MedicalRecord';
 
 function getDay(start) {
@@ -45,79 +46,72 @@ function AccountPage() {
     const [isProfileLoading, setIsProfileLoading] = useState(true);
     const [profileMessage, setProfileMessage] = useState(null);
     const [user, setUser] = useState(null);
+    const [userError, setUserError] = useState(null);
+    const [profileLoadError, setProfileLoadError] = useState(null);
+    const [cancelError, setCancelError] = useState(null);
 
     useEffect(() => {
         authFetch('/api/v1/appointments/me/')
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
-            .then((data) => setAppointments(data))
-            .catch(() => setError('Не удалось загрузить записи'))
+            .then(handleResponse)
+            .then(setAppointments)
+            .catch((err) => setError(
+                `Загрузка записей. ${getErrorMessage(err, 'Не удалось загрузить записи')}`
+            ))
             .finally(() => setIsLoading(false));
     }, []);
+
     useEffect(() => {
         authFetch('/api/v1/patients/me/')
-            .then((response) => {
-                if (response.status === 404) {
-                    return null;
-                }
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
-            .then((data) => setProfile(data))
-            .catch(() => setProfileMessage('Не удалось загрузить анкету'))
+            .then((response) => response.status === 404 ? null : handleResponse(response))
+            .then(setProfile)
+            .catch((err) => setProfileLoadError(
+                `Загрузка анкеты. ${getErrorMessage(err, 'Не удалось загрузить анкету')}`
+            ))
             .finally(() => setIsProfileLoading(false));
     }, []);
+
     useEffect(() => {
         authFetch('/api/v1/users/me/')
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
-            .then((data) => setUser(data))
-            .catch(() => setUser(null));
+            .then(handleResponse)
+            .then(setUser)
+            .catch((err) => setUserError(
+                `Загрузка профиля. ${getErrorMessage(err, 'Не удалось загрузить профиль')}`
+            ));
     }, []);
 
     function saveProfile(values) {
         setProfileMessage(null);
+
         authFetch('/api/v1/patients/me/', {
             method: profile ? 'PATCH' : 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(values),
         })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
+            .then(handleResponse)
             .then((data) => {
                 setProfile(data);
                 setProfileMessage('Анкета сохранена');
             })
-            .catch(() => setProfileMessage('Не удалось сохранить анкету'));
+            .catch((err) => setProfileMessage(
+                `Сохранение анкеты. ${getErrorMessage(err, 'Не удалось сохранить анкету')}`
+            ));
     }
+
     function cancel(id) {
         if (!confirm('Отменить запись?')) return;
 
+        setCancelError(null);
+
         authFetch(`/api/v1/appointments/${id}/cancel-by-patient`, { method: 'PATCH' })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
+            .then(handleResponse)
             .then((updated) => {
-                setAppointments(appointments.map((a) => (a.id === id ? updated : a)));
+                setAppointments((current) =>
+                    current.map((a) => a.id === id ? updated : a)
+                );
             })
-            .catch(() => alert('Не удалось отменить запись'));
+            .catch((err) => setCancelError(
+                `Отмена записи. ${getErrorMessage(err, 'Не удалось отменить запись')}`
+            ));
     }
 
     function renderAppointment(appointment) {
@@ -161,9 +155,6 @@ function AccountPage() {
     if (isLoading) {
         return <p>Загрузка…</p>;
     }
-    if (error) {
-        return <p>{error}</p>;
-    }
     const upcoming = appointments.filter((a) => isUpcoming(a));
     upcoming.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
     const others = appointments.filter((a) => !isUpcoming(a));
@@ -173,6 +164,17 @@ function AccountPage() {
         <div>
             <div className={styles.top}>
                 <h1>Личный кабинет</h1>
+                {tab === 'appointments' && (error || cancelError) && (
+                    <p className="errorMessage" role="alert">{error || cancelError}</p>
+                )}
+
+                {tab === 'profile' && userError && (
+                    <p className="errorMessage" role="alert">{userError}</p>
+                )}
+
+                {(tab === 'profile' || tab === 'health') && profileLoadError && (
+                    <p className="errorMessage" role="alert">{profileLoadError}</p>
+                )}
                 <Link to="/booking" className={styles.newButton}>Новая запись</Link>
             </div>
             <div className={styles.tabs}>
@@ -236,7 +238,7 @@ function AccountPage() {
                             )}
                         </dl>
                     )}
-                    {!isProfileLoading && !profile && (
+                    {!isProfileLoading && !profileLoadError && !profile && (
                         <>
                             <p className={styles.profileNote}>Анкета здоровья ещё не заполнена.</p>
                             <button onClick={() => setTab('health')}>Заполнить анкету</button>
@@ -247,10 +249,10 @@ function AccountPage() {
             {tab === 'health' && (
                 <div>
                     {isProfileLoading && <p>Загрузка…</p>}
-                    {!isProfileLoading && !profile && (
+                    {!isProfileLoading && !profileLoadError && !profile && (
                         <p className={styles.profileNote}>Анкету видит врач перед приёмом. Её нужно заполнить один раз, перед первой записью.</p>
                     )}
-                    {!isProfileLoading && (
+                    {!isProfileLoading && !profileLoadError && (
                         <HealthForm initial={profile} submitLabel="Сохранить" onSave={saveProfile} />
                     )}
                     {profileMessage && <p className={styles.profileNote}>{profileMessage}</p>}
