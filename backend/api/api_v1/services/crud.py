@@ -16,12 +16,14 @@ async def orm_create_service(
     return service
 
 
-async def orm_get_services(session: AsyncSession):
+async def orm_get_services(session: AsyncSession, specialization_id: int | None):
     stmt = (
         select(Service)
         .where(Service.is_active == True)
         .order_by(Service.specialization_id)
     )
+    if specialization_id:
+        stmt = stmt.where(Service.specialization_id == specialization_id)
     result = await session.scalars(stmt)
     return result.all()
 
