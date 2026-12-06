@@ -43,6 +43,7 @@ function Header() {
       >
         <NavLink to="/services" className={getLinkClass}>Услуги</NavLink>
         <NavLink to="/doctors" className={getLinkClass}>Наши врачи</NavLink>
+        <NavLink to="/about" className={getLinkClass}>О нас</NavLink>
         {token && <NavLink to={getCabinetPath(role)} className={getLinkClass}>Личный кабинет</NavLink>}
         {token ?
           <Link to="/login" className={styles.loginButton} onClick={logout}>Выйти</Link> :
