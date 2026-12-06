@@ -31,7 +31,7 @@ async def orm_create_doctor(
 
 
 async def orm_get_doctors(
-    session: AsyncSession, is_active: bool | None = None
+    session: AsyncSession, specialization_id: int | None, is_active: bool | None = None
 ) -> Sequence[Doctor]:
     stmt = (
         select(Doctor)
@@ -44,6 +44,10 @@ async def orm_get_doctors(
         )
         .order_by(User.full_name)
     )
+    if specialization_id:
+        stmt = stmt.join(
+            DoctorSpecialization, DoctorSpecialization.doctor_id == Doctor.user_id
+        ).where(DoctorSpecialization.specialization_id == specialization_id)
     if is_active:
         stmt = stmt.where(Doctor.is_active == is_active)
     result = await session.scalars(stmt)

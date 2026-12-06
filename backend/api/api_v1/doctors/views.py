@@ -55,7 +55,9 @@ async def create_doctor(
 
 
 @router.get("/", response_model=list[DoctorRead])
-async def get_doctors(doctors: list[DoctorRead] = Depends(get_all_doctors)):
+async def get_doctors(
+    doctors: list[DoctorRead] = Depends(get_all_doctors),
+):
     return doctors
 
 
