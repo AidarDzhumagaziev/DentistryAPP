@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,8 +43,9 @@ async def create_service(
 @router.get("/", response_model=list[ServiceRead])
 async def get_services(
     session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
+    specialization_id: Annotated[int, Path] | None = None,
 ):
-    return await orm_get_services(session=session)
+    return await orm_get_services(session=session, specialization_id=specialization_id)
 
 
 @router.get("/{service_id}/", response_model=ServiceRead)
