@@ -4,9 +4,11 @@ from fastapi import HTTPException, status
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.api_v1.doctors.cabinet_access import lock_cabinet, require_allowed_cabinet
+
 from .crud import (
     orm_get_conflicting_work_schedule_by_cabinet,
-    orm_get_conflicting_work_schedule_by_time,
+    orm_get_work_schedule_in_day,
 )
 
 
@@ -22,7 +24,7 @@ def validate_time_range(start_time: time, end_time: time):
         )
 
 
-async def validate_schedule_no_conflict(
+async def validate_schedule_cabinet(
     session: AsyncSession,
     doctor_id: int,
     cabinet_id: int,
@@ -31,6 +33,8 @@ async def validate_schedule_no_conflict(
     end_time: time,
     exclude_schedule_id: int | None = None,
 ):
+    await lock_cabinet(session, cabinet_id)
+    await require_allowed_cabinet(session, doctor_id, cabinet_id)
     conflict_cabinet = await orm_get_conflicting_work_schedule_by_cabinet(
         session=session,
         cabinet_id=cabinet_id,
@@ -44,16 +48,11 @@ async def validate_schedule_no_conflict(
             status_code=status.HTTP_409_CONFLICT,
             detail="The cabinet is occupied during this period",
         )
-    conflict_time = await orm_get_conflicting_work_schedule_by_time(
-        session=session,
-        doctor_id=doctor_id,
-        weekday=weekday,
-        start_time=start_time,
-        end_time=end_time,
-        exclude_schedule_id=exclude_schedule_id,
+    existing_shift = await orm_get_work_schedule_in_day(
+        session=session, doctor_id=doctor_id, weekday=weekday
     )
-    if conflict_time is not None:
+    if existing_shift is not None and existing_shift.id != exclude_schedule_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="The doctor has already set a work schedule at this time.",
+            detail="The doctor already has a shift on this weekday",
         )

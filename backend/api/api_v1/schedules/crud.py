@@ -3,7 +3,6 @@ from typing import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from .schemas import (
     WorkScheduleCreate,
@@ -62,15 +61,11 @@ async def orm_get_work_schedule_by_datetime(
     start_time: time,
     end_time: time,
 ) -> WorkSchedule | None:
-    stmt = (
-        select(WorkSchedule)
-        .options(selectinload(WorkSchedule.cabinet))
-        .where(
-            WorkSchedule.doctor_id == doctor_id,
-            WorkSchedule.weekday == isoweekday,
-            WorkSchedule.start_time <= start_time,
-            WorkSchedule.end_time >= end_time,
-        )
+    stmt = select(WorkSchedule).where(
+        WorkSchedule.doctor_id == doctor_id,
+        WorkSchedule.weekday == isoweekday,
+        WorkSchedule.start_time <= start_time,
+        WorkSchedule.end_time >= end_time,
     )
     return await session.scalar(stmt)
 
@@ -100,28 +95,6 @@ async def orm_get_conflicting_work_schedule_by_cabinet(
         select(WorkSchedule)
         .where(
             WorkSchedule.cabinet_id == cabinet_id,
-            WorkSchedule.weekday == weekday,
-            WorkSchedule.start_time < end_time,
-            WorkSchedule.end_time > start_time,
-            WorkSchedule.id != exclude_schedule_id,
-        )
-        .limit(1)
-    )
-    return await session.scalar(stmt)
-
-
-async def orm_get_conflicting_work_schedule_by_time(
-    session: AsyncSession,
-    doctor_id: int,
-    weekday: int,
-    start_time: time,
-    end_time: time,
-    exclude_schedule_id: int | None = None,
-) -> WorkSchedule | None:
-    stmt = (
-        select(WorkSchedule)
-        .where(
-            WorkSchedule.doctor_id == doctor_id,
             WorkSchedule.weekday == weekday,
             WorkSchedule.start_time < end_time,
             WorkSchedule.end_time > start_time,
