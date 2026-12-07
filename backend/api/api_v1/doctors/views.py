@@ -16,13 +16,20 @@ from api.api_v1.schedules.crud import (
 from api.api_v1.schedules.schemas import ScheduleExceptionRead, WorkScheduleRead
 from common.enums.enums_db import RoleType
 
-from .schemas import DoctorRead, DoctorCreate, DoctorUpdate, DoctorUpdatePartial
+from .schemas import (
+    DoctorCabinets,
+    DoctorCreate,
+    DoctorRead,
+    DoctorUpdate,
+    DoctorUpdatePartial,
+)
 from .crud import (
     orm_create_doctor,
     orm_update_doctor,
     orm_delete_doctor,
 )
 from .dependecies import doctor_by_id, get_all_doctors
+from .cabinet_access import get_doctor_cabinet_ids, replace_doctor_cabinets
 
 from core.db_helper import db_helper
 from core.models import Doctor, User
@@ -64,6 +71,34 @@ async def get_doctors(
 @router.get("/{doctor_id}/", response_model=DoctorRead)
 async def get_doctor(doctor: Doctor = Depends(doctor_by_id)):
     return doctor
+
+
+@router.get(
+    "/{doctor_id}/cabinets/",
+    response_model=DoctorCabinets,
+    dependencies=[Depends(require_role(RoleType.ADMIN))],
+)
+async def get_doctor_cabinets(
+    session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
+    doctor_id: Annotated[int, Path(gt=0)],
+):
+    if await session.get(Doctor, doctor_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Doctor not found")
+    return DoctorCabinets(cabinet_ids=await get_doctor_cabinet_ids(session, doctor_id))
+
+
+@router.put(
+    "/{doctor_id}/cabinets/",
+    response_model=DoctorCabinets,
+    dependencies=[Depends(require_role(RoleType.ADMIN))],
+)
+async def update_doctor_cabinets(
+    session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
+    doctor_id: Annotated[int, Path(gt=0)],
+    cabinets: DoctorCabinets,
+):
+    cabinet_ids = await replace_doctor_cabinets(session, doctor_id, cabinets.cabinet_ids)
+    return DoctorCabinets(cabinet_ids=cabinet_ids)
 
 
 @router.get("/{doctor_id}/work_schedules", response_model=list[WorkScheduleRead])
