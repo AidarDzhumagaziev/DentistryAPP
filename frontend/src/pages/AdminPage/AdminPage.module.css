@@ -188,3 +188,8 @@
     font-size: 14px;
     grid-column: 1 / -1;
 }
+
+.input[aria-invalid='true'] {
+    border-color: #b91c1c;
+    outline: 1px solid #b91c1c;
+}

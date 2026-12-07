@@ -39,6 +39,8 @@ function AdminPage(){
     const [filterId, setFilterId] = useState(null);
     const [formError, setFormError] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
+    const [saveMessage, setSaveMessage] = useState(null);
+    const [invalidFields, setInvalidFields] = useState([]);
 
     function getSectionClass(id) {
         if (id === section) {
@@ -46,8 +48,17 @@ function AdminPage(){
         }
         return styles.menuItem
     }
+    function validationProps(name) {
+        return {
+            'aria-invalid': invalidFields.includes(name) || undefined,
+            onInput: () => {
+                setInvalidFields((current) => current.filter((field) => field !== name));
+            },
+        };
+    }
     function resetForm() {
         setFormError(null);
+        setInvalidFields([]);
         setName('');
         setDescription('');
         setPrice('');
@@ -69,6 +80,7 @@ function AdminPage(){
     }
     function startEdit(service) {
         setFormError(null);
+        setInvalidFields([]);
         setName(service.name);
         setDescription(service.description);
         setPrice(Number(service.price_from));
@@ -112,9 +124,9 @@ function AdminPage(){
         e.preventDefault();
 
         if (isSaving) return;
-
+        setSaveMessage(null);
         setFormError(null);
-
+        setInvalidFields([]);
         if (isConsultation && needConsult) {
             setFormError(
                 'Консультация не может требовать предварительной консультации. Снимите одну из галочек.'
@@ -214,7 +226,11 @@ function AdminPage(){
                                 return `Некорректное значение поля «${field}»`;
                         }
                     });
-
+                    setInvalidFields(
+                        data.detail
+                            .map((item) => item.loc?.at(-1))
+                            .filter((name) => typeof name === 'string')
+                    );
                     throw new Error(messages.join('. '));
                 }
 
@@ -234,6 +250,7 @@ function AdminPage(){
                 setServices([...services, data]);
             }
             resetForm();
+            setSaveMessage(editingId ? 'Изменения сохранены.' : 'Услуга добавлена.');
         })
         .catch((err) => {
             setFormError(
@@ -309,6 +326,7 @@ function AdminPage(){
                         {showForm ? 'Отмена' : 'Добавить услугу'}
                     </button>
                 </div>
+                {saveMessage && <p role="status">{saveMessage}</p>}
                 {deleteError && (
                     <p className="errorMessage" role="alert">{deleteError}</p>
                 )}
@@ -318,37 +336,37 @@ function AdminPage(){
                     <form className={styles.form} onSubmit={handleSubmit}>
                         <label className={styles.field}>
                             Название 
-                            <input type="text" className={styles.input} 
+                            <input type="text" className={styles.input} {...validationProps('name')}
                             value={name}
                             onChange={(e) => setName(e.target.value)}/>
                         </label>
                         <label className={styles.field}>
                             Описание
-                            <textarea rows="3"  className={styles.input} 
+                            <textarea rows="3"  className={styles.input} {...validationProps('description')}
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}/>
                         </label>
                         <label className={styles.field}>
                             Цена от 
-                            <input type="number" className={styles.input} 
+                            <input type="number" className={styles.input} {...validationProps('price_from')}
                             value={price}
                             onChange={(e) => setPrice(e.target.value)}/>
                         </label>
                         <label className={styles.field}>
                             Длительность, мин
-                            <input type="number" className={styles.input}
+                            <input type="number" className={styles.input} {...validationProps('duration_min')}
                             value={duration}
                             onChange={(e) => setDuration(e.target.value)}/>
                         </label>
                         <label className={styles.field}>
                             Пауза до следующего пациента, мин
-                            <input type="number" min="0" max="60" className={styles.input}
+                            <input type="number" min="0" max="60" className={styles.input} {...validationProps('buffer_min')}
                             value={buffer}
                             onChange={(e) => setBuffer(e.target.value)}/>
                         </label>
                         <label className={styles.field}>
                             Кабинет
-                            <select className={styles.input} value={cabinetType} onChange={(e) => setCabinetType(e.target.value)}>
+                            <select className={styles.input} 	{...validationProps('cabinet_type')} value={cabinetType} onChange={(e) => setCabinetType(e.target.value)}>
                                 <option value="general">Общий</option>
                                 <option value="surgical">Хирургический</option>
                                 <option value="roentgen">Рентген</option>
@@ -356,7 +374,7 @@ function AdminPage(){
                         </label>
                         <label className={styles.field}>
                             Специальность
-                            <select className={styles.input} value={specializationId} onChange={(e) => setSpecializationId(e.target.value)}>
+                            <select className={styles.input} {...validationProps('specialization_id')} value={specializationId} onChange={(e) => setSpecializationId(e.target.value)}>
                                 <option value="">Выберите…</option>
                                 {specializations.map((s)=>(
                                     <option key={s.id} value={s.id}>{s.name}</option>
