@@ -6,6 +6,7 @@ __all__ = [
     "Role",
     "Patient",
     "Doctor",
+    "DoctorCabinet",
     "DoctorSpecialization",
     "Specialization",
     "Cabinet",
@@ -22,7 +23,7 @@ from .base import Base
 from .mixins import TimeStampMixin, CreatedAtMixin
 from .users import User, Role
 from .patients import Patient
-from .doctors import Doctor, DoctorSpecialization, Specialization
+from .doctors import Doctor, DoctorCabinet, DoctorSpecialization, Specialization
 from .cabinets import Cabinet
 from .services import Service
 from .schedules import WorkSchedule, ScheduleException, WaitlistEntry

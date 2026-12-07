@@ -75,3 +75,14 @@ class DoctorSpecialization(Base):
 
     doctor: Mapped["Doctor"] = relationship(back_populates="specializations")
     specialization: Mapped["Specialization"] = relationship(back_populates="doctors")
+
+
+class DoctorCabinet(Base):
+    __tablename__ = "doctor_cabinets"
+
+    doctor_id: Mapped[int] = mapped_column(
+        ForeignKey("doctors.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    cabinet_id: Mapped[int] = mapped_column(
+        ForeignKey("cabinets.id", ondelete="CASCADE"), primary_key=True
+    )
