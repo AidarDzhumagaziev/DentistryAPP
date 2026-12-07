@@ -20,13 +20,29 @@ function DoctorsPage() {
 
     const [doctors, setDoctors] = useState([]);
     useEffect(() => {
-        getJson('/api/v1/doctors/')
-            .then((data) => setDoctors(data))
-            .catch((err) => {
-                setError(getErrorMessage(err, 'Не удалось загрузить врачей'));
+        let ignore = false;
+        const url = selectedId === null
+            ? '/api/v1/doctors/'
+            : `/api/v1/doctors/?specialization_id=${selectedId}`;
+
+        setIsLoading(true);
+        setError(null);
+
+        getJson(url)
+            .then((data) => {
+                if (!ignore) setDoctors(data);
             })
-            .finally(() => setIsLoading(false));
-    }, []);
+            .catch((err) => {
+                if (!ignore) setError(getErrorMessage(err, 'Не удалось загрузить врачей'));
+            })
+            .finally(() => {
+                if (!ignore) setIsLoading(false);
+            });
+
+        return () => {
+            ignore = true;
+        };
+    }, [selectedId]);
 
     useEffect(() => {
         getJson('/api/v1/specializations/')
@@ -37,48 +53,39 @@ function DoctorsPage() {
                 );
             });
     }, []);
-
-    const shownDoctors = doctors.filter((doctor) => selectedId === null  || doctor.specializations.some((s) => s.specialization.id === selectedId));
-
-   if (isLoading) {
-    return <p>Загрузка…</p>;
-  }
-
-  if (error) {
-      return (
-          <p className="errorMessage" role="alert">
-              {error}
-          </p>
-      );
-  }
-  return (
-    <div className={styles.page}>
-      <h1>Наши врачи</h1>
-      {specializationsError ? (
-          <p className="errorMessage" role="alert">
-              Фильтры недоступны. {specializationsError}
-          </p>
-      ) : (
-          <FilterButtons
-              items={specializations}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-          />
-      )}
-      <div className={styles.grid}>
-      {shownDoctors.map((doctor) => (
-        <div key={doctor.user_id} className={styles.card}>
-          {doctor.photo_url ? <img src={doctor.photo_url} alt={doctor.user.full_name} className={styles.photo} /> : <div className={styles.photo}>{initials(doctor.user.full_name)}</div>}
-          <p className={styles.name} >{doctor.user.full_name}</p>
-          <p className={styles.specialization} >{doctor.specializations.map((s) => s.specialization.name).join(', ')}</p>
-          <p className={styles.experience} >Стаж {doctor.experience_years} {plural(doctor.experience_years, 'год', 'года', 'лет')}</p>
-          <p className={styles.bio} >{doctor.bio}</p>
-          {canBook && <Link to="/booking" className={styles.bookButton}>Записаться к врачу</Link>}
+    return (
+        <div className={styles.page}>
+            <h1>Наши врачи</h1>
+            {specializationsError ? (
+                <p className="errorMessage" role="alert">
+                    Фильтры недоступны. {specializationsError}
+                </p>
+            ) : (
+                <FilterButtons
+                    items={specializations}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                />
+            )}
+            <div className={styles.grid}>
+                {isLoading && <p role="status">Загружаем врачей…</p>}
+                {error && <p className="errorMessage" role="alert">{error}</p>}
+                {!isLoading && !error && doctors.length === 0 && (
+                    <p>По выбранной специальности врачей нет.</p>
+                )}
+                {!isLoading && !error && doctors.map((doctor) => (
+                    <div key={doctor.user_id} className={styles.card}>
+                        {doctor.photo_url ? <img src={doctor.photo_url} alt={doctor.user.full_name} className={styles.photo} /> : <div className={styles.photo}>{initials(doctor.user.full_name)}</div>}
+                        <p className={styles.name} >{doctor.user.full_name}</p>
+                        <p className={styles.specialization} >{doctor.specializations.map((s) => s.specialization.name).join(', ')}</p>
+                        <p className={styles.experience} >Стаж {doctor.experience_years} {plural(doctor.experience_years, 'год', 'года', 'лет')}</p>
+                        <p className={styles.bio} >{doctor.bio}</p>
+                        {canBook && <Link to="/booking" className={styles.bookButton}>Записаться к врачу</Link>}
+                    </div>
+                ))}
+            </div>
         </div>
-      ))}
-      </div>
-    </div>
-  )
+    )
 }
 
 export default DoctorsPage;
