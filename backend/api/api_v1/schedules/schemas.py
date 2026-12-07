@@ -1,6 +1,12 @@
 from datetime import date, time
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from common.enums.enums_db import ReasonType
 
@@ -44,6 +50,13 @@ class WorkScheduleUpdatePartial(BaseModel):
     cabinet_id: int | None = None
     start_time: time | None = None
     end_time: time | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def reject_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Field cannot be null")
+        return value
 
 
 # Schedules exception schema

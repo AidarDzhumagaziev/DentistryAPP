@@ -1,16 +1,17 @@
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, status, Depends
+from fastapi import APIRouter, status, Depends
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.api_v1.auth.validation import require_role
+from api.api_v1.doctors.cabinet_access import lock_doctor
 from common.enums.enums_db import RoleType
 
 from core.db_helper import db_helper
 from core.models import WorkSchedule
 
-from .validation import validate_time_range, validate_schedule_no_conflict
+from .validation import validate_time_range, validate_schedule_cabinet
 from .crud import (
     orm_create_work_schedule,
     orm_delete_work_schedule,
@@ -21,6 +22,7 @@ from .schemas import (
 )
 from .dependecies import (
     get_work_schedule_updating,
+    locked_work_schedule,
     work_schedule_by_id,
 )
 
@@ -38,7 +40,8 @@ async def create_work_schedule(
     work_schedule_create: WorkScheduleCreate,
 ):
     validate_time_range(work_schedule_create.start_time, work_schedule_create.end_time)
-    await validate_schedule_no_conflict(
+    await lock_doctor(session, work_schedule_create.doctor_id)
+    await validate_schedule_cabinet(
         session=session,
         doctor_id=work_schedule_create.doctor_id,
         weekday=work_schedule_create.weekday,
@@ -85,6 +88,6 @@ async def update_partial_work_schedule(
 )
 async def delete_work_schedule(
     session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
-    schedule: WorkSchedule = Depends(work_schedule_by_id),
+    schedule: WorkSchedule = Depends(locked_work_schedule),
 ):
     await orm_delete_work_schedule(session=session, schedule=schedule)

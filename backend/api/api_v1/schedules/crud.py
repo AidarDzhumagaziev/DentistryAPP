@@ -110,28 +110,6 @@ async def orm_get_conflicting_work_schedule_by_cabinet(
     return await session.scalar(stmt)
 
 
-async def orm_get_conflicting_work_schedule_by_time(
-    session: AsyncSession,
-    doctor_id: int,
-    weekday: int,
-    start_time: time,
-    end_time: time,
-    exclude_schedule_id: int | None = None,
-) -> WorkSchedule | None:
-    stmt = (
-        select(WorkSchedule)
-        .where(
-            WorkSchedule.doctor_id == doctor_id,
-            WorkSchedule.weekday == weekday,
-            WorkSchedule.start_time < end_time,
-            WorkSchedule.end_time > start_time,
-            WorkSchedule.id != exclude_schedule_id,
-        )
-        .limit(1)
-    )
-    return await session.scalar(stmt)
-
-
 async def orm_delete_work_schedule(session: AsyncSession, schedule: WorkSchedule):
     await session.delete(schedule)
     await session.commit()
