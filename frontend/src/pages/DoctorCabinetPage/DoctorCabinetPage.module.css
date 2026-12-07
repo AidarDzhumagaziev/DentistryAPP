@@ -132,3 +132,38 @@
     flex-wrap: wrap;
     align-items: center;
 }
+.cabinetTabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.cabinetTabs button[aria-pressed='true'] {
+    font-weight: 700;
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}
+
+.profileCard {
+    max-width: 560px;
+    padding: 20px;
+    border: 1px solid #dfe4ea;
+    border-radius: 12px;
+}
+
+.profileDetails {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px 20px;
+    margin: 16px 0 0;
+}
+
+.profileDetails dt {
+    font-weight: 600;
+}
+
+.profileDetails dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}

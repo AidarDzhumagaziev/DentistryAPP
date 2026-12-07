@@ -29,6 +29,7 @@ function DoctorCabinetPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
     const [statusError, setStatusError] = useState(null);
+    const [section, setSection] = useState('appointments');
 
     useEffect(() => {
         loadAppointments()
@@ -71,56 +72,125 @@ function DoctorCabinetPage() {
         }
         changeStatus(id, 'no-show');
     }
-    if (isLoading) {
-        return <p>Загрузка…</p>;
-    }
-    if (error) {
-        return <p className="errorMessage" role="alert">{error}</p>;
-    }
     return (
         <div>
-            <div className={styles.top}>
-                <h1>Приёмы на {new Date(day).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</h1>
-                {statusError && (
-                    <p className="errorMessage" role="alert">{statusError}</p>
-                )}
-                <div className={styles.arrows}>
-                    <button className={styles.arrow} onClick={() => shiftDay(-1)}>‹</button>
-                    <input className={styles.dateInput} type="date" value={day} onChange={(e) => {
-                        setDay(e.target.value);
-                    }} />
-                    <button className={styles.arrow} onClick={() => shiftDay(1)}>›</button>
-                </div>
+            <div className={styles.cabinetTabs} role="group" aria-label="Разделы кабинета врача">
+                <button
+                    type="button"
+                    aria-pressed={section === 'appointments'}
+                    onClick={() => setSection('appointments')}
+                >
+                    Мои приёмы
+                </button>
+                <button
+                    type="button"
+                    aria-pressed={section === 'profile'}
+                    onClick={() => setSection('profile')}
+                >
+                    Мой профиль
+                </button>
             </div>
-            {dayAppointments.length === 0 && <p>Приёмов нет</p>}
-            <div className={styles.list}>
-                {dayAppointments.map((appointment) => (
-                    <div key={appointment.id} className={styles.row}>
-                        <div className={styles.timeBox}>
-                            <span className={styles.time}>{appointment.starts_at.slice(11, 16)}</span>
-                            <span className={styles.duration}>{appointment.service.duration_min} мин</span>
-                        </div>
-                        <div className={styles.info}>
-                            <span className={styles.patient}>{appointment.patient.user.full_name}</span>
-                            <span className={styles.service}>{appointment.service.name}</span>
-                            <span className={styles.service}>кабинет {appointment.cabinet.number}</span>
-                            <div className={styles.tags}>
-                                <span className={`${styles.status} ${styles[appointment.status]}`}>{statusNames[appointment.status]}</span>
-                                {isFilled(appointment.patient.allergies) && <span className={styles.alert}>Аллергии: {appointment.patient.allergies}</span>}
-                                {isFilled(appointment.patient.chronic_diseas) && <span className={styles.alert}>Хронические болезни: {appointment.patient.chronic_diseas}</span>}
-                                {appointment.status === 'completed' && <MedicalRecord appointmentId={appointment.id} editable />}
-                            </div>
 
+            {section === 'profile' && (
+                <section className={styles.profileCard}>
+                    <h1>Мой профиль</h1>
+                    <DoctorProfile />
+                </section>
+            )}
 
-                        </div>
-                        <div className={styles.actions}>
-                            {canMark(appointment) && <button onClick={() => changeStatus(appointment.id, 'completed')}>Завершить</button>}
-                            {canMark(appointment) && <button className="danger" onClick={() => markNoShow(appointment.id)}>Неявка</button>}
+            {section === 'appointments' && (
+                <>
+                    {isLoading && <p>Загрузка…</p>}
+                    {error && <p className="errorMessage" role="alert">{error}</p>}
+                    <div className={styles.top}>
+                        <h1>Приёмы на {new Date(day).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</h1>
+                        {statusError && (
+                            <p className="errorMessage" role="alert">{statusError}</p>
+                        )}
+                        <div className={styles.arrows}>
+                            <button className={styles.arrow} onClick={() => shiftDay(-1)}>‹</button>
+                            <input className={styles.dateInput} type="date" value={day} onChange={(e) => {
+                                setDay(e.target.value);
+                            }} />
+                            <button className={styles.arrow} onClick={() => shiftDay(1)}>›</button>
                         </div>
                     </div>
-                ))}
-            </div>
+                    {!isLoading && !error && dayAppointments.length === 0 && <p>Приёмов нет</p>}
+                    <div className={styles.list}>
+                        {dayAppointments.map((appointment) => (
+                            <div key={appointment.id} className={styles.row}>
+                                <div className={styles.timeBox}>
+                                    <span className={styles.time}>{appointment.starts_at.slice(11, 16)}</span>
+                                    <span className={styles.duration}>{appointment.service.duration_min} мин</span>
+                                </div>
+                                <div className={styles.info}>
+                                    <span className={styles.patient}>{appointment.patient.user.full_name}</span>
+                                    <span className={styles.service}>{appointment.service.name}</span>
+                                    <span className={styles.service}>кабинет {appointment.cabinet.number}</span>
+                                    <div className={styles.tags}>
+                                        <span className={`${styles.status} ${styles[appointment.status]}`}>{statusNames[appointment.status]}</span>
+                                        {isFilled(appointment.patient.allergies) && <span className={styles.alert}>Аллергии: {appointment.patient.allergies}</span>}
+                                        {isFilled(appointment.patient.chronic_diseas) && <span className={styles.alert}>Хронические болезни: {appointment.patient.chronic_diseas}</span>}
+                                        {appointment.status === 'completed' && <MedicalRecord appointmentId={appointment.id} editable />}
+                                    </div>
+
+
+                                </div>
+                                <div className={styles.actions}>
+                                    {canMark(appointment) && <button onClick={() => changeStatus(appointment.id, 'completed')}>Завершить</button>}
+                                    {canMark(appointment) && <button className="danger" onClick={() => markNoShow(appointment.id)}>Неявка</button>}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </>
+            )}
         </div>
     )
 }
+
+function DoctorProfile() {
+    const [profile, setProfile] = useState(null);
+    const [error, setError] = useState(null);
+
+    useEffect(() => {
+        let ignore = false;
+
+        authFetch('/api/v1/users/me/')
+            .then(handleResponse)
+            .then((data) => {
+                if (!ignore) setProfile(data);
+            })
+            .catch((err) => {
+                if (!ignore) {
+                    setError(`Не удалось загрузить профиль. ${getErrorMessage(err, 'Попробуйте позже.')}`);
+                }
+            });
+
+        return () => {
+            ignore = true;
+        };
+    }, []);
+
+    if (error) {
+        return <p className="errorMessage" role="alert">{error}</p>;
+    }
+
+    if (!profile) {
+        return <p>Загрузка профиля…</p>;
+    }
+
+    return (
+        <dl className={styles.profileDetails}>
+            <dt>ФИО</dt>
+            <dd>{profile.full_name}</dd>
+            <dt>Email</dt>
+            <dd>{profile.email || '—'}</dd>
+            <dt>Телефон</dt>
+            <dd>{profile.phone || '—'}</dd>
+        </dl>
+    );
+}
+
+
 export default DoctorCabinetPage;
