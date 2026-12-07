@@ -16,12 +16,14 @@ async def orm_create_service(
     return service
 
 
-async def orm_get_services(session: AsyncSession):
+async def orm_get_services(session: AsyncSession, specialization_id: int | None):
     stmt = (
         select(Service)
         .where(Service.is_active == True)
         .order_by(Service.specialization_id)
     )
+    if specialization_id:
+        stmt = stmt.where(Service.specialization_id == specialization_id)
     result = await session.scalars(stmt)
     return result.all()
 
@@ -33,6 +35,13 @@ async def orm_get_service(session: AsyncSession, service_id: int):
 
 async def orm_get_service_by_name(session: AsyncSession, name: str) -> Service | None:
     stmt = select(Service).where(Service.name == name)
+    return await session.scalar(stmt)
+
+
+async def orm_get_service_by_name_exclude_current_service(
+    session: AsyncSession, name: str, current_service_id: int
+):
+    stmt = select(Service).where(Service.name == name, Service.id != current_service_id)
     return await session.scalar(stmt)
 
 
@@ -54,9 +63,11 @@ async def orm_delete_service(session: AsyncSession, service: Service):
 
 
 async def orm_get_consultation_service(
-    session: AsyncSession, specialization_id: int
+    session: AsyncSession, specialization_id: int, current_service_id: int | None = None
 ) -> Service | None:
     stmt = select(Service).where(
         Service.is_consultation == True, Service.specialization_id == specialization_id
     )
+    if current_service_id:
+        stmt = stmt.where(Service.id != current_service_id)
     return await session.scalar(stmt)
