@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,15 +10,15 @@ from api.api_v1.appointments.crud import (
     orm_get_appointment,
     orm_list_appointments,
 )
-from api.api_v1.appointments.dependencies import appointment_by_id
-from api.api_v1.appointments.schemas import AppointmentAdminCreate, AppointmentAdminRead
-
+from api.api_v1.appointments.schemas import (
+    AppointmentAdminCreate,
+    AppointmentAdminRead,
+    AppointmentCreate,
+)
 from api.api_v1.appointments.validation import validate_appointment
-from api.api_v1.auth.validation import get_current_auth_user
 from api.api_v1.patients.crud import orm_get_patient
 from common.enums.enums_db import AppointmentStatus
 from core.db_helper import db_helper
-from core.models import Appointment, User
 
 router = APIRouter(tags=["Admin: Appointments"])
 
@@ -38,7 +38,9 @@ async def admin_create_appointment(
             status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found"
         )
     schedule = await validate_appointment(
-        session=session, appointment_create=appointment_create, user=patient.user
+        session=session,
+        appointment_create=appointment_create,
+        patient_id=patient.user_id,
     )
 
     appointment = await orm_create_appointment(
@@ -79,9 +81,33 @@ async def get_appointments(
 @router.patch("/{appointment_id}/reassign", response_model=AppointmentAdminRead)
 async def reassign_doctor(
     session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
-    doctor_id: Annotated[int, Path],
-    appointment: Appointment = Depends(appointment_by_id),
+    appointment_id: Annotated[int, Path(gt=0)],
+    doctor_id: Annotated[int, Query(gt=0)],
 ):
+    appointment = await orm_get_appointment(session, appointment_id, for_update=True)
+    if appointment is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Appointment not found")
+    if appointment.status not in (
+        AppointmentStatus.SCHEDULED,
+        AppointmentStatus.CONFIRMED,
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Only active appointments can be reassigned"
+        )
+
+    booking = AppointmentCreate(
+        doctor_id=doctor_id,
+        service_id=appointment.service_id,
+        starts_at=appointment.starts_at,
+        ends_at=appointment.ends_at,
+    )
+    schedule = await validate_appointment(
+        session,
+        booking,
+        patient_id=appointment.patient_id,
+        existing_appointment=appointment,
+    )
     appointment.doctor_id = doctor_id
+    appointment.cabinet_id = schedule.cabinet_id
     await session.commit()
-    return appointment
+    return await orm_get_appointment(session, appointment_id, reload=True)

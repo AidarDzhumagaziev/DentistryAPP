@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from logging import getLogger
 
 from fastapi import HTTPException, status
@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.api_v1.appointments.crud import orm_get_booked_appointment_in_diaposon
 from api.api_v1.cabinets.crud import orm_get_cabinet
+from api.api_v1.doctors.cabinet_access import is_cabinet_allowed
 from api.api_v1.doctors.crud import orm_get_doctor
 from api.api_v1.schedules.crud import (
     orm_get_schedule_exception_by_day,
@@ -62,6 +63,9 @@ async def get_available_slots(
         logger.info(f"Doctor doesn`t have work hours in weekday - {weekday}")
         return []
 
+    if not await is_cabinet_allowed(session, doctor_id, schedule.cabinet_id):
+        return []
+
     cabinet = await orm_get_cabinet(session=session, cabinet_id=schedule.cabinet_id)
     if not cabinet:
         raise HTTPException(
@@ -85,6 +89,7 @@ async def get_available_slots(
         session=session,
         slots=slots,
         doctor_id=doctor_id,
+        cabinet_id=schedule.cabinet_id,
         buffer_min=service.buffer_min,
         duration_min=service.duration_min,
     )
@@ -126,6 +131,7 @@ async def _exclude_booked(
     session: AsyncSession,
     slots: list[SlotRead],
     doctor_id: int,
+    cabinet_id: int,
     duration_min: int,
     buffer_min: int,
 ):
@@ -137,11 +143,10 @@ async def _exclude_booked(
 
     min_start = min(s.start for s in slots)
     max_end = max(s.start + duration + buffer for s in slots)
-    buffer = timedelta(minutes=buffer_min)
-
     booked = await orm_get_booked_appointment_in_diaposon(
         session=session,
         doctor_id=doctor_id,
+        cabinet_id=cabinet_id,
         start_min=min_start,
         end_max=max_end,
     )

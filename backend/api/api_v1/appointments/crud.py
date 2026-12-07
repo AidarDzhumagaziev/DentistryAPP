@@ -20,14 +20,22 @@ from core.models import (
 
 
 async def orm_get_conflict_between_appointment(
-    session: AsyncSession, appointment: AppointmentCreate
+    session: AsyncSession,
+    appointment: AppointmentCreate,
+    cabinet_id: int,
+    exclude_appointment_id: int | None = None,
 ) -> Appointment | None:
     stmt = select(Appointment).where(
-        or_(Appointment.doctor_id == appointment.doctor_id),
+        or_(
+            Appointment.doctor_id == appointment.doctor_id,
+            Appointment.cabinet_id == cabinet_id,
+        ),
         Appointment.starts_at < appointment.ends_at,
         Appointment.ends_at > appointment.starts_at,
         Appointment.status != AppointmentStatus.CANCELLED,
     )
+    if exclude_appointment_id is not None:
+        stmt = stmt.where(Appointment.id != exclude_appointment_id)
     return await session.scalar(stmt)
 
 
@@ -52,7 +60,11 @@ async def orm_create_appointment(
 
 
 async def orm_get_appointment(
-    session: AsyncSession, appointment_id: int
+    session: AsyncSession,
+    appointment_id: int,
+    *,
+    for_update: bool = False,
+    reload: bool = False,
 ) -> Appointment | None:
     stmt = (
         select(Appointment)
@@ -68,6 +80,10 @@ async def orm_get_appointment(
         )
         .where(Appointment.id == appointment_id)
     )
+    if for_update:
+        stmt = stmt.with_for_update(of=Appointment)
+    if reload:
+        stmt = stmt.execution_options(populate_existing=True)
     return await session.scalar(stmt)
 
 
@@ -89,7 +105,11 @@ async def orm_get_appointments_by_doctor_id(
 
 
 async def orm_get_appointments_by_patient_id_and_datetime(
-    session: AsyncSession, patient_id: int, start: datetime, end: datetime
+    session: AsyncSession,
+    patient_id: int,
+    start: datetime,
+    end: datetime,
+    exclude_appointment_id: int | None = None,
 ):
     stmt = select(Appointment).where(
         Appointment.patient_id == patient_id,
@@ -97,6 +117,8 @@ async def orm_get_appointments_by_patient_id_and_datetime(
         Appointment.ends_at > start,
         Appointment.status != AppointmentStatus.CANCELLED,
     )
+    if exclude_appointment_id is not None:
+        stmt = stmt.where(Appointment.id != exclude_appointment_id)
     return await session.scalar(stmt)
 
 
@@ -172,13 +194,15 @@ async def orm_list_appointments(
 
 
 async def orm_get_booked_appointment_in_diaposon(
-    session: AsyncSession, doctor_id: int, start_min: datetime, end_max: datetime
+    session: AsyncSession,
+    doctor_id: int,
+    cabinet_id: int,
+    start_min: datetime,
+    end_max: datetime,
 ) -> Sequence[Appointment]:
     stmt = select(Appointment).where(
-        Appointment.doctor_id == doctor_id,
-        Appointment.status.in_(
-            [AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED]
-        ),
+        or_(Appointment.doctor_id == doctor_id, Appointment.cabinet_id == cabinet_id),
+        Appointment.status != AppointmentStatus.CANCELLED,
         Appointment.starts_at < end_max,
         Appointment.ends_at > start_min,
     )
