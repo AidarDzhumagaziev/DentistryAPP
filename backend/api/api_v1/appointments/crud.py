@@ -9,7 +9,14 @@ from common.enums.enums_db import AppointmentStatus
 
 from .schemas import AppointmentCreate
 
-from core.models import Appointment, Doctor, DoctorSpecialization, Patient
+from core.models import (
+    Appointment,
+    Doctor,
+    User,
+    DoctorSpecialization,
+    Patient,
+    Service,
+)
 
 
 async def orm_get_conflict_between_appointment(
@@ -107,6 +114,7 @@ async def orm_list_appointments(
     session: AsyncSession,
     patient_id: int | None = None,
     doctor_id: int | None = None,
+    search: str | None = None,
     status: AppointmentStatus | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
@@ -133,6 +141,29 @@ async def orm_list_appointments(
         stmt = stmt.where(Appointment.starts_at >= date_from)
     if date_to is not None:
         stmt = stmt.where(Appointment.ends_at <= date_to)
+    if search is not None:
+        term = search.strip()
+        term_phone = (
+            term.replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
+        )
+        stmt = stmt.where(
+            or_(
+                Appointment.patient.has(
+                    Patient.user.has(
+                        or_(
+                            User.full_name.ilike(f"%{term}%"),
+                            User.phone.ilike(f"%{term_phone}%"),
+                        )
+                    )
+                ),
+                Appointment.doctor.has(
+                    Doctor.user.has(
+                        User.full_name.ilike(f"%{term}%"),
+                    )
+                ),
+                Appointment.service.has(Service.name.ilike(f"%{term}%")),
+            )
+        )
 
     stmt = stmt.order_by(Appointment.starts_at.desc()).limit(limit).offset(offset)
 
