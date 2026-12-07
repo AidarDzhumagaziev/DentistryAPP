@@ -55,11 +55,14 @@ async def orm_get_doctors(
 
 
 async def orm_get_doctor(
-    session: AsyncSession, doctor_id: int, is_active: bool | None = None
+    session: AsyncSession,
+    doctor_id: int,
+    is_active: bool | None = None,
+    *,
+    for_update: bool = False,
 ) -> Doctor | None:
     stmt = (
         select(Doctor)
-        .join(DoctorSpecialization, DoctorSpecialization.doctor_id == Doctor.user_id)
         .options(
             joinedload(Doctor.user),
             selectinload(Doctor.specializations).selectinload(
@@ -67,10 +70,11 @@ async def orm_get_doctor(
             ),
         )
         .where(Doctor.user_id == doctor_id)
-        .order_by(DoctorSpecialization.specialization_id)
     )
     if is_active:
         stmt = stmt.where(Doctor.is_active == is_active)
+    if for_update:
+        stmt = stmt.with_for_update(of=Doctor)
     return await session.scalar(stmt)
 
 

@@ -1,5 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, field_validator
 
+from api.api_v1.cabinets.schemas import CabinetRead
 from api.api_v1.specializations.schemas import SpecializationRead
 from api.api_v1.users.schemas import UserAdminCreate, UserRead, UserShortRead
 
@@ -29,9 +30,29 @@ class DoctorSpecializationRead(BaseModel):
 
 
 class DoctorRead(DoctorBase):
+    experience_years: int = Field(ge=0)
     user_id: int
     user: UserShortRead
     specializations: list[DoctorSpecializationRead]
+
+
+class DoctorProfileRead(DoctorRead):
+    cabinets: list[CabinetRead]
+
+
+class DoctorProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bio: str | None = None
+    photo_url: str | None = Field(default=None, max_length=255)
+    experience_years: int | None = Field(default=None, ge=0, le=2_147_483_647)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def reject_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Field cannot be null")
+        return value
 
 
 class DoctorUpdate(DoctorBase):
