@@ -14,6 +14,7 @@ __all__ = [
     "WorkSchedule",
     "ScheduleException",
     "Appointment",
+    "AppointmentComment",
     "WaitlistEntry",
     "MedicalRecord",
 ]
@@ -27,4 +28,4 @@ from .doctors import Doctor, DoctorCabinet, DoctorSpecialization, Specialization
 from .cabinets import Cabinet
 from .services import Service
 from .schedules import WorkSchedule, ScheduleException, WaitlistEntry
-from .appointments import Appointment, MedicalRecord
+from .appointments import Appointment, AppointmentComment, MedicalRecord

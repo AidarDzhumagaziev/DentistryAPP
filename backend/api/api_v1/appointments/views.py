@@ -21,6 +21,7 @@ from common.enums.enums_db import AppointmentStatus, RoleType
 from core.db_helper import db_helper
 from core.models import Appointment, User, MedicalRecord
 
+from .comments import router as comments_router
 from .crud import (
     orm_create_appointment,
     orm_get_appointment,
@@ -47,6 +48,7 @@ from .schemas import (
 logger = getLogger(__name__)
 
 router = APIRouter(tags=["Appointments"])
+router.include_router(comments_router)
 
 
 @router.post(
