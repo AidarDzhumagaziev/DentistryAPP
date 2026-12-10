@@ -155,44 +155,155 @@ function DoctorCabinetPage() {
 
 function DoctorProfile() {
     const [profile, setProfile] = useState(null);
-    const [error, setError] = useState(null);
+    const [email, setEmail] = useState('');
+    const [draft, setDraft] = useState(null);
+    const [loadError, setLoadError] = useState('');
+    const [saveError, setSaveError] = useState('');
+    const [isSaving, setIsSaving] = useState(false);
+    const [notice, setNotice] = useState('');
 
     useEffect(() => {
-        let ignore = false;
+        const controller = new AbortController();
+        const options = { signal: controller.signal };
 
-        authFetch('/api/v1/users/me/')
-            .then(handleResponse)
-            .then((data) => {
-                if (!ignore) setProfile(data);
+        Promise.all([
+            authFetch('/api/v1/doctors/me/', options).then(handleResponse),
+            authFetch('/api/v1/users/me/', options).then(handleResponse),
+        ])
+            .then(([doctor, account]) => {
+                if (controller.signal.aborted) return;
+                setProfile(doctor);
+                setEmail(account.email || '');
             })
             .catch((err) => {
-                if (!ignore) {
-                    setError(`Не удалось загрузить профиль. ${getErrorMessage(err, 'Попробуйте позже.')}`);
-                }
+                if (controller.signal.aborted) return;
+                setLoadError(getErrorMessage(err, 'Не удалось загрузить профиль врача.'));
             });
 
-        return () => {
-            ignore = true;
-        };
+        return () => controller.abort();
     }, []);
 
-    if (error) {
-        return <p className="errorMessage" role="alert">{error}</p>;
+    function startEditing() {
+        setNotice('');
+        setSaveError('');
+        setDraft({
+            bio: profile.bio,
+            photo_url: profile.photo_url,
+            experience_years: String(profile.experience_years),
+        });
+    }
+
+    function changeField(event) {
+        const { name, value } = event.target;
+        setDraft((current) => ({ ...current, [name]: value }));
+    }
+
+    async function saveProfile(event) {
+        event.preventDefault();
+        if (isSaving) return;
+
+        setSaveError('');
+        setIsSaving(true);
+
+        try {
+            const response = await authFetch('/api/v1/doctors/me/', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    bio: draft.bio.trim(),
+                    photo_url: draft.photo_url.trim(),
+                    experience_years: Number(draft.experience_years),
+                }),
+            });
+
+            setProfile(await handleResponse(response));
+            setDraft(null);
+            setNotice('Профиль сохранён.');
+        } catch (err) {
+            setSaveError(getErrorMessage(err, 'Не удалось сохранить профиль врача.'));
+        } finally {
+            setIsSaving(false);
+        }
+    }
+
+    if (loadError) {
+        return <p className="errorMessage" role="alert">{loadError}</p>;
     }
 
     if (!profile) {
         return <p>Загрузка профиля…</p>;
     }
 
+    const specializations = profile.specializations
+        .map(({ specialization }) => specialization.name)
+        .join(', ');
+    const cabinets = profile.cabinets.map(({ number }) => number).join(', ');
+
     return (
-        <dl className={styles.profileDetails}>
-            <dt>ФИО</dt>
-            <dd>{profile.full_name}</dd>
-            <dt>Email</dt>
-            <dd>{profile.email || '—'}</dd>
-            <dt>Телефон</dt>
-            <dd>{profile.phone || '—'}</dd>
-        </dl>
+        <>
+            <dl className={styles.profileDetails}>
+                <dt>ФИО</dt>
+                <dd>{profile.user.full_name}</dd>
+                <dt>Email</dt>
+                <dd>{email || '—'}</dd>
+                <dt>Телефон</dt>
+                <dd>{profile.user.phone || '—'}</dd>
+                <dt>Специальности</dt>
+                <dd>{specializations || '—'}</dd>
+                <dt>Кабинеты</dt>
+                <dd>{cabinets || '—'}</dd>
+
+                {!draft && (
+                    <>
+                        <dt>Описание</dt>
+                        <dd>{profile.bio || '—'}</dd>
+                        <dt>Ссылка на фото</dt>
+                        <dd>{profile.photo_url || '—'}</dd>
+                        <dt>Стаж, лет</dt>
+                        <dd>{profile.experience_years}</dd>
+                    </>
+                )}
+            </dl>
+
+            {notice && <p role="status">{notice}</p>}
+
+            {draft ? (
+                <form className={styles.profileForm} onSubmit={saveProfile}>
+                    <fieldset disabled={isSaving}>
+                        <label>
+                            Описание
+                            <textarea name="bio" rows={4} value={draft.bio} onChange={changeField} />
+                        </label>
+                        <label>
+                            Ссылка на фото
+                            <input name="photo_url" maxLength={255} value={draft.photo_url} onChange={changeField} />
+                        </label>
+                        <label>
+                            Стаж, лет
+                            <input
+                                type="number"
+                                name="experience_years"
+                                min={0}
+                                max={2147483647}
+                                step={1}
+                                required
+                                value={draft.experience_years}
+                                onChange={changeField}
+                            />
+                        </label>
+                        {saveError && <p className="errorMessage" role="alert">{saveError}</p>}
+                        <div className={styles.profileActions}>
+                            <button type="submit">{isSaving ? 'Сохраняем…' : 'Сохранить'}</button>
+                            <button type="button" onClick={() => setDraft(null)}>Отмена</button>
+                        </div>
+                    </fieldset>
+                </form>
+            ) : (
+                <div className={styles.profileActions}>
+                    <button type="button" onClick={startEditing}>Редактировать профиль</button>
+                </div>
+            )}
+        </>
     );
 }
 

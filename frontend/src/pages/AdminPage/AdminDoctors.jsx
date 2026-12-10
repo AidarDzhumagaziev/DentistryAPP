@@ -99,7 +99,10 @@ function AdminDoctors() {
             }
         }
         const years = Number(experience);
-        if (!Number.isInteger(years) || years < 1) {
+        const shouldSendExperience =
+            isCreating || experience.trim() === '' || years !== editingDoctor?.experience_years;
+
+        if (shouldSendExperience && (!Number.isInteger(years) || years < 1)) {
             setFormError('Стаж — целое число лет, не меньше 1');
             return;
         }
@@ -113,7 +116,7 @@ function AdminDoctors() {
         }
 
         const doctorData = {
-            experience_years: years,
+            ...(shouldSendExperience ? { experience_years: years } : {}),
             bio: bio.trim(),
             photo_url: photoUrl.trim(),
             specializations_ids: specIds,
@@ -193,7 +196,7 @@ function AdminDoctors() {
                     <div className={styles.formGrid}>
                         <label className={styles.field}>
                             Стаж, лет
-                            <input type="number" min="1" className={styles.input} value={experience} onChange={(e) => setExperience(e.target.value)} />
+                            <input type="number" min={editingDoctor?.experience_years === 0 ? 0 : 1} className={styles.input} value={experience} onChange={(e) => setExperience(e.target.value)} />
                         </label>
                         <label className={styles.field}>
                             Фото (путь к файлу)

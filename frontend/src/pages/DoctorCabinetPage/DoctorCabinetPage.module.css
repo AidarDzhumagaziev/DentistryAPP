@@ -167,3 +167,29 @@
     margin: 0;
     overflow-wrap: anywhere;
 }
+.profileForm fieldset {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    margin: 16px 0 0;
+    padding: 0;
+    border: 0;
+}
+
+.profileForm label {
+    display: grid;
+    gap: 6px;
+}
+
+.profileForm input,
+.profileForm textarea {
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.profileActions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}
