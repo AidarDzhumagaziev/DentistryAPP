@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { getJson, authFetch } from '../../api/client';
 import { getErrorMessage, handleResponse } from '../../utils/errors';
 import { CLINIC } from '../../data/clinic';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import HealthForm from '../../components/HealthForm/HealthForm';
 
 function formatDate(d) {
@@ -35,6 +36,7 @@ const bookingErrors = {
 };
 
 function BookingPage() {
+    const showSaveNotice = useSaveNotice();
     const location = useLocation();
     const presetServiceId = location.state && location.state.serviceId ? location.state.serviceId : null;
     const presetDoctorId = location.state && location.state.doctorId ? location.state.doctorId : null;
@@ -51,6 +53,7 @@ function BookingPage() {
     const [myAppointments, setMyAppointments] = useState([]);
     const [isSending, setIsSending] = useState(false);
     const [bookingError, setBookingError] = useState(null);
+    const [profileSaveError, setProfileSaveError] = useState(null);
     const [searchError, setSearchError] = useState(null);
     const [slotsError, setSlotsError] = useState(null);
     const [isSlotsLoading, setIsSlotsLoading] = useState(false);
@@ -123,7 +126,7 @@ function BookingPage() {
         if (isSending || initialLoadError) return;
 
         setIsSending(true);
-        setBookingError(null);
+        setProfileSaveError(null);
 
         try {
             const response = await authFetch('/api/v1/patients/me/', {
@@ -135,9 +138,10 @@ function BookingPage() {
             if (!response.ok) await handleResponse(response);
 
             setHasProfile(true);
+            showSaveNotice('Анкета сохранена.');
             submitBooking();
         } catch (err) {
-            setBookingError(
+            setProfileSaveError(
                 `Сохранение анкеты. ${getErrorMessage(err, 'Не удалось сохранить анкету')}`
             );
             setIsSending(false);
@@ -388,7 +392,11 @@ function BookingPage() {
                     {(step === 4 && !hasProfile && !initialLoadError) && (
                         <div className={styles.confirm}>
                             <p className={styles.note}>Перед первой записью заполните анкету здоровья — её увидит врач. Это нужно сделать один раз.</p>
-                            <HealthForm submitLabel={isSending ? 'Записываем…' : 'Сохранить анкету и записаться'} onSave={saveProfileAndBook} />
+                            <HealthForm
+                                submitLabel={isSending ? 'Записываем…' : 'Сохранить анкету и записаться'}
+                                onSave={saveProfileAndBook}
+                                saveError={profileSaveError}
+                            />
                         </div>
                     )}
                     {(step === 5) && <div className={styles.doneScreen}>

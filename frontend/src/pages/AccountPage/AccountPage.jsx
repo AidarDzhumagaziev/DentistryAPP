@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { authFetch } from '../../api/client';
 import styles from './AccountPage.module.css';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import HealthForm from '../../components/HealthForm/HealthForm';
 import { CLINIC } from '../../data/clinic';
 import { formatPhone } from '../../utils/phone';
@@ -39,13 +40,14 @@ const tabs = [
 ];
 
 function AccountPage() {
+    const showSaveNotice = useSaveNotice();
     const [tab, setTab] = useState('appointments');
     const [appointments, setAppointments] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
     const [profile, setProfile] = useState(null);
     const [isProfileLoading, setIsProfileLoading] = useState(true);
-    const [profileMessage, setProfileMessage] = useState(null);
+    const [profileSaveError, setProfileSaveError] = useState(null);
     const [user, setUser] = useState(null);
     const [userError, setUserError] = useState(null);
     const [profileLoadError, setProfileLoadError] = useState(null);
@@ -81,7 +83,7 @@ function AccountPage() {
     }, []);
 
     function saveProfile(values) {
-        setProfileMessage(null);
+        setProfileSaveError(null);
 
         authFetch('/api/v1/patients/me/', {
             method: profile ? 'PATCH' : 'POST',
@@ -91,9 +93,9 @@ function AccountPage() {
             .then(handleResponse)
             .then((data) => {
                 setProfile(data);
-                setProfileMessage('Анкета сохранена');
+                showSaveNotice('Анкета сохранена.');
             })
-            .catch((err) => setProfileMessage(
+            .catch((err) => setProfileSaveError(
                 `Сохранение анкеты. ${getErrorMessage(err, 'Не удалось сохранить анкету')}`
             ));
     }
@@ -257,9 +259,13 @@ function AccountPage() {
                         <p className={styles.profileNote}>Анкету видит врач перед приёмом. Её нужно заполнить один раз, перед первой записью.</p>
                     )}
                     {!isProfileLoading && !profileLoadError && (
-                        <HealthForm initial={profile} submitLabel="Сохранить" onSave={saveProfile} />
+                        <HealthForm
+                            initial={profile}
+                            submitLabel="Сохранить"
+                            onSave={saveProfile}
+                            saveError={profileSaveError}
+                        />
                     )}
-                    {profileMessage && <p className={styles.profileNote}>{profileMessage}</p>}
                 </div>
             )}
         </div>

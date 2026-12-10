@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { authFetch } from '../../api/client';
 import { getErrorMessage, handleResponse } from '../../utils/errors';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import { formatPhone } from '../../utils/phone';
 import styles from './AdminPage.module.css';
 
@@ -24,6 +25,7 @@ function loadPatients(query) {
 }
 
 function PatientCard({ user, onClose }) {
+    const showSaveNotice = useSaveNotice();
     const [patient, setPatient] = useState(undefined);
     const [loadError, setLoadError] = useState(null);
     const [isEditing, setIsEditing] = useState(false);
@@ -73,6 +75,7 @@ function PatientCard({ user, onClose }) {
             .then((saved) => {
                 setPatient(saved);
                 setIsEditing(false);
+                showSaveNotice('Анкета сохранена.');
             })
             .catch((err) => {
                 const message = getErrorMessage(err, 'Не удалось сохранить анкету');
