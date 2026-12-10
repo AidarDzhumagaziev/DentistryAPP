@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import { authFetch, getJson } from '../../api/client';
 import { getErrorMessage, handleResponse } from '../../utils/errors';
 import styles from './AdminPage.module.css';
@@ -11,12 +12,11 @@ const cabinetTypes = new Map([
 ]);
 
 export default function DoctorCabinets({ doctorId, specializations }) {
-
+    const showSaveNotice = useSaveNotice();
     const [cabinets, setCabinets] = useState([]);
     const [selectedIds, setSelectedIds] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState(null);
-    const [saved, setSaved] = useState(false);
     const url = `/api/v1/doctors/${doctorId}/cabinets/`;
     const allowedTypes = specializations.map(({ specialization }) =>
         cabinetTypes.get(specialization.name.trim().toLowerCase())
@@ -49,7 +49,6 @@ export default function DoctorCabinets({ doctorId, specializations }) {
     }, [url]);
 
     function toggleCabinet(id) {
-        setSaved(false);
         setError(null);
         setSelectedIds((ids) =>
             ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]
@@ -62,7 +61,6 @@ export default function DoctorCabinets({ doctorId, specializations }) {
 
         setIsSaving(true);
         setError(null);
-        setSaved(false);
 
         try {
             const response = await authFetch(url, {
@@ -72,7 +70,7 @@ export default function DoctorCabinets({ doctorId, specializations }) {
             });
             const assignment = await handleResponse(response);
             setSelectedIds(assignment.cabinet_ids);
-            setSaved(true);
+            showSaveNotice('Кабинеты врача сохранены.');
         } catch (err) {
             setError(err.status === 409
                 ? 'Не удалось изменить привязку. Проверьте расписание врача.'
@@ -87,7 +85,6 @@ export default function DoctorCabinets({ doctorId, specializations }) {
             <h2>Разрешённые кабинеты</h2>
 
             {error && <p className="errorMessage" role="alert">{error}</p>}
-            {saved && <p role="status">Кабинеты сохранены.</p>}
 
             {selectedIds === null ? (
                 !error && <p role="status">Загружаем кабинеты…</p>

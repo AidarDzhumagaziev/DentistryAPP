@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import { authFetch, getJson } from '../../api/client';
 import { getErrorMessage, handleResponse } from '../../utils/errors';
 import { initials } from '../../utils/initials';
@@ -14,6 +15,7 @@ const createErrors = {
 };
 
 function AdminDoctors() {
+    const showSaveNotice = useSaveNotice();
     const [doctors, setDoctors] = useState([]);
     const [specializations, setSpecializations] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -140,6 +142,7 @@ function AdminDoctors() {
                     setDoctors(doctors.map((d) => (d.user_id === saved.user_id ? saved : d)));
                 }
                 closeForm();
+                showSaveNotice(isCreating ? 'Врач добавлен.' : 'Данные врача сохранены.');
             })
             .catch((err) => {
                 const knownMessage = err.status < 500 &&
