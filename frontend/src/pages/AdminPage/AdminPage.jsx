@@ -1,4 +1,5 @@
 import { getJson, authFetch } from '../../api/client';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import { getErrorMessage, handleResponse } from '../../utils/errors';
 import styles from './AdminPage.module.css';
 import { useState, useEffect } from 'react';
@@ -26,6 +27,7 @@ const cabinetBySpecialization = new Map([
 ]);
 
 function AdminPage() {
+    const showSaveNotice = useSaveNotice();
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
     const [services, setServices] = useState([]);
@@ -43,7 +45,6 @@ function AdminPage() {
     const [filterId, setFilterId] = useState(null);
     const [formError, setFormError] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
-    const [saveMessage, setSaveMessage] = useState(null);
     const [invalidFields, setInvalidFields] = useState([]);
 
     function getSectionClass(id) {
@@ -126,7 +127,6 @@ function AdminPage() {
         e.preventDefault();
 
         if (isSaving) return;
-        setSaveMessage(null);
         setFormError(null);
         setInvalidFields([]);
         if (!cabinetRule) {
@@ -258,7 +258,7 @@ function AdminPage() {
                     setServices([...services, data]);
                 }
                 resetForm();
-                setSaveMessage(editingId ? 'Изменения сохранены.' : 'Услуга добавлена.');
+                showSaveNotice(editingId ? 'Изменения сохранены.' : 'Услуга добавлена.');
             })
             .catch((err) => {
                 setFormError(
@@ -341,7 +341,6 @@ function AdminPage() {
                             {showForm ? 'Отмена' : 'Добавить услугу'}
                         </button>
                     </div>
-                    {saveMessage && <p role="status">{saveMessage}</p>}
                     {deleteError && (
                         <p className="errorMessage" role="alert">{deleteError}</p>
                     )}
