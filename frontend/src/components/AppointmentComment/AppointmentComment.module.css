@@ -1,0 +1,35 @@
+.form {
+    box-sizing: border-box;
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    margin-top: 12px;
+    padding: 16px;
+    border: 1px solid #dfe4ea;
+    border-radius: 12px;
+    background: #f7f9fc;
+}
+
+.field {
+    display: grid;
+    gap: 8px;
+    font-weight: 600;
+}
+
+.field textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #dfe4ea;
+    border-radius: 8px;
+    background: #fff;
+    font: inherit;
+    font-weight: 400;
+    resize: vertical;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}

@@ -8,6 +8,7 @@ import { CLINIC } from '../../data/clinic';
 import { formatPhone } from '../../utils/phone';
 import { getErrorMessage, handleResponse } from '../../utils/errors';
 import MedicalRecord from '../../components/MedicalRecord/MedicalRecord';
+import AppointmentComment from '../../components/AppointmentComment/AppointmentComment';
 
 function getDay(start) {
     return new Date(start).getDate();
@@ -130,6 +131,9 @@ function AccountPage() {
                         {statusNames[appointment.status]}
                     </span>
                     {appointment.status === 'completed' && <MedicalRecord appointmentId={appointment.id} />}
+                    {appointment.status === 'completed' && (
+                        <AppointmentComment appointmentId={appointment.id} editable />
+                    )}
                 </div>
                 {canCancel(appointment) && (
                     <button onClick={() => cancel(appointment.id)} className="danger">Отменить</button>

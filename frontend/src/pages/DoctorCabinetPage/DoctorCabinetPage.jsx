@@ -5,6 +5,7 @@ import { getErrorMessage, handleResponse } from '../../utils/errors';
 import MedicalRecord from '../../components/MedicalRecord/MedicalRecord';
 
 import styles from './DoctorCabinetPage.module.css';
+import AppointmentComment from '../../components/AppointmentComment/AppointmentComment';
 
 function formatDate(d) {
     const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -132,6 +133,9 @@ function DoctorCabinetPage() {
                                         {isFilled(appointment.patient.allergies) && <span className={styles.alert}>Аллергии: {appointment.patient.allergies}</span>}
                                         {isFilled(appointment.patient.chronic_diseas) && <span className={styles.alert}>Хронические болезни: {appointment.patient.chronic_diseas}</span>}
                                         {appointment.status === 'completed' && <MedicalRecord appointmentId={appointment.id} editable />}
+                                        {appointment.status === 'completed' && (
+                                            <AppointmentComment appointmentId={appointment.id} />
+                                        )}
                                     </div>
 
 
