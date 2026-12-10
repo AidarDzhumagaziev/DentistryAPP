@@ -142,6 +142,7 @@ async def orm_list_appointments(
     date_to: datetime | None = None,
     limit: int = 50,
     offset: int = 0,
+    starts_before: datetime | None = None,
 ) -> Sequence[Appointment]:
     stmt = select(Appointment).options(
         selectinload(Appointment.patient).selectinload(Patient.user),
@@ -161,6 +162,8 @@ async def orm_list_appointments(
         stmt = stmt.where(Appointment.status == status)
     if date_from is not None:
         stmt = stmt.where(Appointment.starts_at >= date_from)
+    if starts_before is not None:
+        stmt = stmt.where(Appointment.starts_at < starts_before)
     if date_to is not None:
         stmt = stmt.where(Appointment.ends_at <= date_to)
     if search is not None:
