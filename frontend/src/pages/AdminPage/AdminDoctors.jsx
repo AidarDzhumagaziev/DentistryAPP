@@ -4,6 +4,7 @@ import { getErrorMessage, handleResponse } from '../../utils/errors';
 import { initials } from '../../utils/initials';
 import { plural } from '../../utils/plural';
 import { formatPhone } from '../../utils/phone';
+import DoctorCabinets from './DoctorCabinets';
 import styles from './AdminPage.module.css';
 
 
@@ -121,8 +122,8 @@ function AdminDoctors() {
         const body = isCreating
             ? { ...doctorData, user: { full_name: fullName.trim(), phone: '+7' + phoneDigits, email: email.trim().toLowerCase() } }
             : doctorData;
-            setFormError(null);
-            setIsSaving(true);
+        setFormError(null);
+        setIsSaving(true);
         authFetch(url, {
             method: isCreating ? 'POST' : 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -138,11 +139,11 @@ function AdminDoctors() {
                 closeForm();
             })
             .catch((err) => {
-            const knownMessage = err.status < 500 &&
-                typeof err.detail === 'string' &&
-                Object.hasOwn(createErrors, err.detail)
-                ? createErrors[err.detail]
-                : null;
+                const knownMessage = err.status < 500 &&
+                    typeof err.detail === 'string' &&
+                    Object.hasOwn(createErrors, err.detail)
+                    ? createErrors[err.detail]
+                    : null;
                 setFormError(knownMessage || getErrorMessage(err, 'Не удалось сохранить врача'));
             })
             .finally(() => setIsSaving(false));
@@ -219,7 +220,13 @@ function AdminDoctors() {
                     </div>
                 </form>
             )}
-
+            {editingDoctor && (
+                <DoctorCabinets
+                    key={editingId}
+                    doctorId={editingId}
+                    specializations={editingDoctor.specializations}
+                />
+            )}
             <div className={styles.tableWrap}>
                 <table className={styles.table}>
                     <thead>
