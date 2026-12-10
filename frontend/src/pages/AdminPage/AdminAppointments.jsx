@@ -17,13 +17,19 @@ function formatDateTime(value) {
     return `${new Date(value).toLocaleDateString('ru-RU')} ${value.slice(11, 16)}`;
 }
 
-function loadAllAppointments() {
-    return authFetch('/api/v1/admin/appointments/?limit=1000').then(handleResponse);
-}
-function normalizePhone(digits) {
-    return digits.length === 11 && digits.startsWith('8')
-        ? '7' + digits.slice(1)
-        : digits;
+function loadAppointments(query, doctorId, status) {
+    const params = new URLSearchParams({ limit: '1000' });
+    const text = query.trim().replace(/\s+/g, ' ');
+    const digits = text.replace(/\D/g, '');
+    const isPhoneQuery = digits.length > 0 && /^[+\d\s()-]+$/.test(text);
+
+    if (text) {
+        params.set('search', isPhoneQuery ? digits.replace(/^8(?=9\d)/, '7') : text);
+    }
+    if (doctorId) params.set('doctor_id', doctorId);
+    if (status !== null) params.set('status', status);
+
+    return authFetch(`/api/v1/admin/appointments/?${params}`).then(handleResponse);
 }
 function AdminAppointments() {
     const [doctors, setDoctors] = useState([]);
@@ -32,22 +38,42 @@ function AdminAppointments() {
     const [appointments, setAppointments] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [doctorsError, setDoctorsError] = useState(null);
     const [statusError, setStatusError] = useState(null);
     const [date, setDate] = useState('');
     const [query, setQuery] = useState('');
 
     useEffect(() => {
-        Promise.all([getJson('/api/v1/doctors/'), loadAllAppointments()])
-            .then(([doctorsData, appointmentsData]) => {
-                setDoctors(doctorsData);
-                setAppointments(appointmentsData);
-            })
-            .catch((err) => {
-                const message = getErrorMessage(err, 'Не удалось загрузить данные');
-                setError(`Загрузка записей и врачей. ${message}`);
-            })
-            .finally(() => setIsLoading(false));
+        getJson('/api/v1/doctors/')
+            .then(setDoctors)
+            .catch((err) => setDoctorsError(
+                getErrorMessage(err, 'Не удалось загрузить список врачей')
+            ));
     }, []);
+
+    useEffect(() => {
+        let ignore = false;
+        setIsLoading(true);
+        setError(null);
+
+        const timer = setTimeout(() => {
+            loadAppointments(query, doctorId, status)
+                .then((data) => {
+                    if (!ignore) setAppointments(data);
+                })
+                .catch((err) => {
+                    if (!ignore) setError(getErrorMessage(err, 'Не удалось загрузить записи'));
+                })
+                .finally(() => {
+                    if (!ignore) setIsLoading(false);
+                });
+        }, query.trim() ? 300 : 0);
+
+        return () => {
+            ignore = true;
+            clearTimeout(timer);
+        };
+    }, [query, doctorId, status]);
 
     function changeStatus(id, action) {
         setStatusError(null);
@@ -72,34 +98,11 @@ function AdminAppointments() {
         changeStatus(id, 'cancel-by-admin');
     }
 
-    if (isLoading) {
-        return <p>Загрузка…</p>;
-    }
-    if (error) {
-        return <p className="errorMessage" role="alert">{error}</p>;
-    }
-
-    const normalizedQuery = query.trim().toLocaleLowerCase('ru-RU').replace(/\s+/g, ' ');
-    const queryDigits = normalizedQuery.replace(/\D/g, '');
-    const isPhoneQuery = queryDigits.length > 0 && /^[+\d\s()-]+$/.test(normalizedQuery);
-
-    const shown = appointments.filter((appointment) => {
-        const patient = appointment.patient.user;
-        const fullName = (patient.full_name ?? '').trim().toLocaleLowerCase('ru-RU').replace(/\s+/g, ' ');
-        const phone = (patient.phone ?? '').replace(/\D/g, '');
-
-        const matchesText = isPhoneQuery
-            ? normalizePhone(phone).includes(normalizePhone(queryDigits))
-            : normalizedQuery.split(' ').every((word) => fullName.includes(word));
-
-        return (
-            matchesText &&
-            (doctorId === '' || String(appointment.doctor.user_id) === doctorId) &&
-            (status === null || appointment.status === status) &&
-            (date === '' || appointment.starts_at.slice(0, 10) === date)
-        );
-    });
-    shown.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+    const shown = appointments
+        .filter((appointment) =>
+            date === '' || appointment.starts_at.slice(0, 10) === date
+        )
+        .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
 
     return (
         <div>
@@ -109,17 +112,19 @@ function AdminAppointments() {
             {statusError && (
                 <p className="errorMessage" role="alert">{statusError}</p>
             )}
-
+            {isLoading && <p role="status">Загружаем записи…</p>}
+            {error && <p className="errorMessage" role="alert">{error}</p>}
+            {doctorsError && <p className="errorMessage" role="alert">{doctorsError}</p>}
             <div className={styles.toolbar}>
                 <div className={styles.formGrid}>
                     <label className={styles.field}>
-                        Поиск по пациенту
+                        Поиск по записям
                         <input
                             type="search"
                             className={styles.input}
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
-                            placeholder="ФИО или телефон"
+                            placeholder="ФИО, телефон или услуга"
                         />
                     </label>
                     <label className={styles.field}>
@@ -145,13 +150,13 @@ function AdminAppointments() {
                 <FilterButtons items={statusFilters} selectedId={status} onSelect={setStatus} />
             </div>
 
-            {shown.length === 0 && (
+            {!isLoading && !error && shown.length === 0 && (
                 <p className={styles.empty}>
-                    {normalizedQuery ? 'Записи не найдены.' : 'Нет записей по выбранным фильтрам.'}
+                    {query.trim() ? 'Записи не найдены.' : 'Нет записей по выбранным фильтрам.'}
                 </p>
             )}
 
-            {shown.length > 0 && (
+            {!isLoading && !error && shown.length > 0 && (
                 <div className={styles.tableWrap}>
                     <table className={styles.table}>
                         <thead>
