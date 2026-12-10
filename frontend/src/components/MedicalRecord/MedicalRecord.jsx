@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { authFetch } from '../../api/client';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import styles from './MedicalRecord.module.css';
 
 const fields = [
@@ -10,24 +12,35 @@ const fields = [
 ];
 
 function MedicalRecord({ appointmentId, editable }) {
+    const showSaveNotice = useSaveNotice();
     const [record, setRecord] = useState(undefined);
     const [isEditing, setIsEditing] = useState(false);
     const [form, setForm] = useState({});
     const [error, setError] = useState(null);
+    const [loadError, setLoadError] = useState(null);
 
     useEffect(() => {
+        let ignore = false;
+        setRecord(undefined);
+        setLoadError(null);
+        setError(null);
+        setIsEditing(false);
+
         authFetch(`/api/v1/appointments/${appointmentId}/medical-record/`)
-            .then((response) => {
-                if (response.status === 404) {
-                    return null;
-                }
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
+            .then((response) => response.status === 404 ? null : handleResponse(response))
+            .then((data) => {
+                if (!ignore) setRecord(data);
             })
-            .then((data) => setRecord(data))
-            .catch(() => setRecord(null));
+            .catch((err) => {
+                if (!ignore) {
+                    const message = getErrorMessage(err, 'Не удалось загрузить заключение');
+                    setLoadError(`Загрузка заключения. ${message}`);
+                }
+            });
+
+        return () => {
+            ignore = true;
+        };
     }, [appointmentId]);
 
     function startEdit() {
@@ -43,6 +56,7 @@ function MedicalRecord({ appointmentId, editable }) {
 
     function save(e) {
         e.preventDefault();
+        setError(null);
         if (!form.diagnosis.trim()) {
             setError('Укажите диагноз');
             return;
@@ -52,19 +66,20 @@ function MedicalRecord({ appointmentId, editable }) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(form),
         })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
+            .then(handleResponse)
             .then((data) => {
                 setRecord(data);
                 setIsEditing(false);
+                showSaveNotice('Заключение сохранено.');
             })
-            .catch(() => setError('Не удалось сохранить заключение'));
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось сохранить заключение');
+                setError(`Сохранение заключения. ${message}`);
+});
     }
-
+    if (loadError) {
+        return <p className="errorMessage" role="alert">{loadError}</p>;
+    }
     if (record === undefined) {
         return null;
     }
@@ -87,7 +102,7 @@ function MedicalRecord({ appointmentId, editable }) {
                         />
                     </label>
                 ))}
-                {error && <p className={styles.error}>{error}</p>}
+                {error && <p className={styles.error} role="alert">{error}</p>}
                 <div className={styles.actions}>
                     <button type="button" className="secondary" onClick={() => setIsEditing(false)}>Отмена</button>
                     <button type="submit">Сохранить</button>

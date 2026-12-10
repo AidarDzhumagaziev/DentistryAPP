@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { authFetch, getJson } from '../../api/client';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import styles from './AdminPage.module.css';
 
 const weekdays = [
@@ -51,6 +52,7 @@ function AdminSchedules() {
     const [isLoading, setIsLoading] = useState(true);
     const [isSchedulesLoading, setIsSchedulesLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [actionError, setActionError] = useState(null);
 
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState(null);
@@ -73,11 +75,48 @@ function AdminSchedules() {
                 setDoctors(doctorsData);
                 setCabinets(cabinetsData);
             })
-            .catch(() => setError('Не удалось загрузить врачей и кабинеты'))
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось загрузить врачей и кабинеты');
+                setError(`Загрузка врачей и кабинетов. ${message}`);
+            })
             .finally(() => setIsLoading(false));
     }, []);
 
     const selectedDoctor = doctors.find((doctor) => String(doctor.user_id) === doctorId);
+    const [cabinetAccess, setCabinetAccess] = useState(null);
+
+    const currentAccess = cabinetAccess?.doctorId === doctorId ? cabinetAccess : null;
+    const allowedCabinetIds = currentAccess?.ids ?? null;
+    const cabinetAccessError = currentAccess?.error ?? null;
+
+    const availableCabinets = cabinets.filter((cabinet) =>
+        allowedCabinetIds?.includes(cabinet.id)
+    );
+
+    useEffect(() => {
+        setCabinetAccess(null);
+        if (!doctorId) return;
+
+        let ignore = false;
+
+        authFetch(`/api/v1/doctors/${doctorId}/cabinets/`)
+            .then(handleResponse)
+            .then(({ cabinet_ids }) => {
+                if (!ignore) setCabinetAccess({ doctorId, ids: cabinet_ids });
+            })
+            .catch((err) => {
+                if (!ignore) {
+                    setCabinetAccess({
+                        doctorId,
+                        error: getErrorMessage(err, 'Не удалось загрузить кабинеты врача'),
+                    });
+                }
+            });
+
+        return () => {
+            ignore = true;
+        };
+    }, [doctorId]);
     const sortedSchedules = [...schedules].sort((a, b) => a.weekday - b.weekday);
 
     function loadSchedules(id) {
@@ -90,7 +129,10 @@ function AdminSchedules() {
                 setSchedules(schedulesData);
                 setExceptions(exceptionsData);
             })
-            .catch(() => setError('Не удалось загрузить график врача'))
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось загрузить график врача');
+                setError(`Загрузка графика врача. ${message}`);
+            })
             .finally(() => setIsSchedulesLoading(false));
     }
 
@@ -101,6 +143,7 @@ function AdminSchedules() {
 
     function changeDoctor(value) {
         setDoctorId(value);
+        setActionError(null);
         setShowForm(false);
         setEditingId(null);
         setFormError(null);
@@ -114,7 +157,7 @@ function AdminSchedules() {
 
     function resetForm() {
         setWeekday('1');
-        setCabinetId(cabinets.length > 0 ? String(cabinets[0].id) : '');
+        setCabinetId('');
         setStartTime('09:00');
         setEndTime('18:00');
         setEditingId(null);
@@ -139,6 +182,14 @@ function AdminSchedules() {
 
     function handleSubmit(e) {
         e.preventDefault();
+        if (!availableCabinets.some((cabinet) => String(cabinet.id) === cabinetId)) {
+            setFormError(cabinetAccessError || (
+                allowedCabinetIds === null
+                    ? 'Дождитесь загрузки кабинетов врача'
+                    : 'Выберите кабинет, назначенный этому врачу'
+            ));
+            return;
+        }
 
         if (!cabinetId || !startTime || !endTime) {
             setFormError('Заполните кабинет, начало и конец смены');
@@ -160,31 +211,34 @@ function AdminSchedules() {
                 end_time: endTime,
             }
         )
-            .then((response) => {
-                if (response.status === 409) {
-                    throw new Error('Кабинет занят или у врача уже есть смена в это время');
-                }
-                if (!response.ok) {
-                    throw new Error('Не удалось сохранить смену');
-                }
+            .then(async (response) => {
+                if (!response.ok) await handleResponse(response);
                 resetForm();
                 loadSchedules(doctorId);
             })
-            .catch((saveError) => setFormError(saveError.message));
+            .catch((err) => {
+                const message = err.status === 409
+                    ? 'Кабинет занят или у врача уже есть смена в это время'
+                    : getErrorMessage(err, 'Не удалось сохранить смену');
+
+                setFormError(message);
+            });
     }
 
     function remove(id) {
-        if (!confirm('Удалить смену?')) {
-            return;
-        }
+        if (!confirm('Удалить смену?')) return;
+
+        setActionError(null);
+
         authFetch(`/api/v1/work_schedules/${id}/`, { method: 'DELETE' })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
+            .then(async (response) => {
+                if (!response.ok) await handleResponse(response);
                 loadSchedules(doctorId);
             })
-            .catch(() => alert('Не удалось удалить смену'));
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось удалить смену');
+                setActionError(`Удаление смены. ${message}`);
+            });
     }
 
     function resetExceptionForm() {
@@ -234,31 +288,34 @@ function AdminSchedules() {
                 reason,
             }
         )
-            .then((response) => {
-                if (response.status === 409) {
-                    throw new Error('На эти даты у врача уже есть отпуск или больничный');
-                }
-                if (!response.ok) {
-                    throw new Error('Не удалось сохранить отпуск');
-                }
+            .then(async (response) => {
+                if (!response.ok) await handleResponse(response);
                 resetExceptionForm();
                 loadSchedules(doctorId);
             })
-            .catch((saveError) => setExceptionFormError(saveError.message));
+            .catch((err) => {
+                const message = err.status === 409
+                    ? 'На эти даты у врача уже есть отпуск или больничный'
+                    : getErrorMessage(err, 'Не удалось сохранить отпуск или больничный');
+
+                setExceptionFormError(message);
+            });
     }
 
     function removeException(id) {
-        if (!confirm('Удалить отпуск или больничный?')) {
-            return;
-        }
+        if (!confirm('Удалить отпуск или больничный?')) return;
+
+        setActionError(null);
+
         authFetch(`/api/v1/schedules_exception/${id}/?schedule_id=${id}`, { method: 'DELETE' })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
+            .then(async (response) => {
+                if (!response.ok) await handleResponse(response);
                 loadSchedules(doctorId);
             })
-            .catch(() => alert('Не удалось удалить отпуск'));
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось удалить отпуск или больничный');
+                setActionError(`Удаление отпуска или больничного. ${message}`);
+            });
     }
 
     if (isLoading) {
@@ -266,7 +323,7 @@ function AdminSchedules() {
     }
 
     if (error) {
-        return <p>{error}</p>;
+        return <p className="errorMessage" role="alert">{error}</p>;
     }
 
     return (
@@ -274,7 +331,9 @@ function AdminSchedules() {
             <div className={styles.top}>
                 <h1>Графики работы</h1>
             </div>
-
+            {actionError && (
+                <p className="errorMessage" role="alert">{actionError}</p>
+            )}
             <div className={styles.toolbar}>
                 <label className={styles.field}>
                     Врач
@@ -322,10 +381,19 @@ function AdminSchedules() {
                                     Кабинет
                                     <select
                                         className={styles.input}
-                                        value={cabinetId}
+                                        value={availableCabinets.some((cabinet) => String(cabinet.id) === cabinetId) ? cabinetId : ''}
                                         onChange={(e) => setCabinetId(e.target.value)}
                                     >
-                                        {cabinets.map((cabinet) => (
+                                        <option value="">
+                                            {cabinetAccessError
+                                                ? 'Не удалось загрузить кабинеты'
+                                                : allowedCabinetIds === null
+                                                    ? 'Загрузка кабинетов…'
+                                                    : availableCabinets.length === 0
+                                                        ? 'Врачу не назначены кабинеты'
+                                                        : 'Выберите кабинет'}
+                                        </option>
+                                        {availableCabinets.map((cabinet) => (
                                             <option key={cabinet.id} value={cabinet.id}>№{cabinet.number}</option>
                                         ))}
                                     </select>
@@ -349,7 +417,7 @@ function AdminSchedules() {
                                     />
                                 </label>
                             </div>
-                            {formError && <p className={styles.formError}>{formError}</p>}
+                            {formError && <p className={styles.formError} role="alert">{formError}</p>}
                             <div className={styles.rowActions}>
                                 <button type="submit" className={styles.submit}>
                                     {editingId ? 'Сохранить' : 'Добавить'}
@@ -440,7 +508,7 @@ function AdminSchedules() {
                                     </select>
                                 </label>
                             </div>
-                            {exceptionFormError && <p className={styles.formError}>{exceptionFormError}</p>}
+                            {exceptionFormError && <p className={styles.formError} role="alert">{exceptionFormError}</p>}
                             <div className={styles.rowActions}>
                                 <button type="submit" className={styles.submit}>
                                     {editingExceptionId ? 'Сохранить' : 'Добавить'}

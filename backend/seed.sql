@@ -20,7 +20,7 @@ WHERE NOT EXISTS (SELECT 1 FROM roles WHERE roles.name = r.name);
 
 INSERT INTO specializations (name)
 SELECT s.name
-FROM (VALUES ('Терапевт'), ('Гигиенист'), ('Хирург')) AS s(name)
+FROM (VALUES ('Терапевт'), ('Гигиенист'), ('Хирург'), ('Рентгенолог')) AS s(name)
 WHERE NOT EXISTS (SELECT 1 FROM specializations WHERE specializations.name = s.name);
 
 -- is_consultation: консультация своей специализации. Услуги с requires_consultation
@@ -36,7 +36,8 @@ FROM (VALUES
     ('Профессиональная гигиена', 'Гигиенист', 'Чистка ультразвуком и Air Flow, полировка.', 4000, 60, 10, false, false, 'general'),
     ('Консультация хирурга', 'Хирург', 'Осмотр, снимок и план операции.', 1500, 30, 10, false, true, 'surgical'),
     ('Удаление зуба мудрости', 'Хирург', 'Проводится в хирургическом кабинете.', 5000, 60, 15, true, false, 'surgical'),
-    ('Имплантация', 'Хирург', 'Установка импланта в хирургическом кабинете.', 30000, 90, 15, true, false, 'surgical')
+    ('Имплантация', 'Хирург', 'Установка импланта в хирургическом кабинете.', 30000, 90, 15, true, false, 'surgical'),
+    ('Прицельный снимок зуба', 'Рентгенолог', 'Рентгеновский снимок одного зуба.', 800, 15, 5, false, false, 'roentgen')
 ) AS v(name, specialization, description, price_from, duration_min, buffer_min, requires_consultation, is_consultation, cabinet_type)
 JOIN specializations sp ON sp.name = v.specialization
 ON CONFLICT (name) DO NOTHING;
@@ -48,7 +49,8 @@ FROM (VALUES
     ('+79000000001', 'doctor1@dentatime.ru', 'doctor', 'Анна Иванова'),
     ('+79000000002', 'doctor2@dentatime.ru', 'doctor', 'Павел Смирнов'),
     ('+79000000003', 'doctor3@dentatime.ru', 'doctor', 'Мария Орлова'),
-    ('+79000000004', 'doctor4@dentatime.ru', 'doctor', 'Дмитрий Лебедев')
+    ('+79000000004', 'doctor4@dentatime.ru', 'doctor', 'Дмитрий Лебедев'),
+    ('+79000000005', 'doctor5@dentatime.ru', 'doctor', 'Елена Соколова')
 ) AS u(phone, email, role, full_name)
 JOIN roles r ON r.name = u.role
 ON CONFLICT (phone) DO UPDATE SET email = EXCLUDED.email;
@@ -59,7 +61,8 @@ FROM (VALUES
     ('+79000000001', 8, 'Лечит кариес и пульпит.', '/images/doctors/anna.png'),
     ('+79000000002', 12, 'Удаляет сложные зубы и ставит импланты.', '/images/doctors/pavel.png'),
     ('+79000000003', 5, 'Проводит профессиональную чистку.', '/images/doctors/maria.png'),
-    ('+79000000004', 3, 'Лечит зубы у взрослых.', '/images/doctors/dmitry.png')
+    ('+79000000004', 3, 'Лечит зубы у взрослых.', '/images/doctors/dmitry.png'),
+    ('+79000000005', 4, 'Выполняет рентгеновские снимки зубов.', '')
 ) AS d(phone, experience_years, bio, photo_url)
 JOIN users u ON u.phone = d.phone
 ON CONFLICT (user_id) DO NOTHING;
@@ -70,7 +73,8 @@ FROM (VALUES
     ('+79000000001', 'Терапевт'),
     ('+79000000002', 'Хирург'),
     ('+79000000003', 'Гигиенист'),
-    ('+79000000004', 'Терапевт')
+    ('+79000000004', 'Терапевт'),
+    ('+79000000005', 'Рентгенолог')
 ) AS ds(phone, specialization)
 JOIN users u ON u.phone = ds.phone
 JOIN specializations sp ON sp.name = ds.specialization
@@ -78,7 +82,7 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO cabinets (number, type)
 SELECT c.number, c.type
-FROM (VALUES (101, 'general'), (102, 'general'), (103, 'general'), (201, 'surgical')) AS c(number, type)
+FROM (VALUES (101, 'general'), (102, 'general'), (103, 'general'), (201, 'surgical'), (301, 'roentgen')) AS c(number, type)
 WHERE NOT EXISTS (SELECT 1 FROM cabinets WHERE cabinets.number = c.number);
 
 -- Врачи работают с понедельника по пятницу (weekday 1..5), каждый в своём кабинете.
@@ -88,7 +92,8 @@ FROM (VALUES
     ('+79000000001', 101, '09:00', '15:00'),
     ('+79000000002', 201, '10:00', '18:00'),
     ('+79000000003', 103, '09:00', '15:00'),
-    ('+79000000004', 102, '14:00', '20:00')
+    ('+79000000004', 102, '14:00', '20:00'),
+    ('+79000000005', 301, '09:00', '15:00')
 ) AS ws(phone, cabinet_number, start_time, end_time)
 CROSS JOIN generate_series(1, 5) AS wd(weekday)
 JOIN users u ON u.phone = ws.phone

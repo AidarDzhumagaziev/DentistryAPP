@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { getJson } from '../../api/client';
 import { plural } from '../../utils/plural';
 import { initials } from '../../utils/initials';
+import { getErrorMessage } from '../../utils/errors';
 
 const steps = [
   { title: 'Выберите услугу', text: 'Осмотр, лечение, гигиена или срочный приём при острой боли.' },
@@ -16,16 +17,27 @@ function HomePage() {
   const canBook = role !== 'doctor' && role !== 'admin';
   const [services, setServices] = useState([]);
   const [doctors, setDoctors] = useState([]);
+  const [servicesError, setServicesError] = useState(null);
+  const [doctorsError, setDoctorsError] = useState(null);
 
   useEffect(() => {
-    getJson('/api/v1/services/')
-      .then((data) => setServices(data))
-      .catch(() => { });
+      getJson('/api/v1/services/')
+          .then((data) => setServices(data))
+          .catch((err) => {
+              setServicesError(
+                  getErrorMessage(err, 'Не удалось загрузить услуги')
+              );
+          });
   }, []);
+
   useEffect(() => {
-    getJson('/api/v1/doctors/')
-      .then((data) => setDoctors(data))
-      .catch(() => { });
+      getJson('/api/v1/doctors/')
+          .then((data) => setDoctors(data))
+          .catch((err) => {
+              setDoctorsError(
+                  getErrorMessage(err, 'Не удалось загрузить врачей')
+              );
+          });
   }, []);
 
   const popular = services
@@ -61,6 +73,11 @@ function HomePage() {
           ))}
         </ol>
       </section>
+      {servicesError && (
+          <p className="errorMessage" role="alert">
+              Услуги: {servicesError}
+          </p>
+      )}
       {popular.length > 0 && (
         <section className={styles.section}>
           <div className={styles.sectionHead}>
@@ -80,6 +97,11 @@ function HomePage() {
             ))}
           </div>
         </section>
+      )}
+      {doctorsError && (
+          <p className="errorMessage" role="alert">
+              Врачи: {doctorsError}
+          </p>
       )}
       {popularDoc.length > 0 && (
         <section className={styles.section}>

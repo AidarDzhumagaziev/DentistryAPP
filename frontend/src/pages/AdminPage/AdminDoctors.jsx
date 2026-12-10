@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import { authFetch, getJson } from '../../api/client';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import { initials } from '../../utils/initials';
 import { plural } from '../../utils/plural';
 import { formatPhone } from '../../utils/phone';
+import DoctorCabinets from './DoctorCabinets';
 import styles from './AdminPage.module.css';
 
 
@@ -12,6 +15,7 @@ const createErrors = {
 };
 
 function AdminDoctors() {
+    const showSaveNotice = useSaveNotice();
     const [doctors, setDoctors] = useState([]);
     const [specializations, setSpecializations] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -27,6 +31,7 @@ function AdminDoctors() {
     const [photoUrl, setPhotoUrl] = useState('');
     const [specIds, setSpecIds] = useState([]);
     const [formError, setFormError] = useState(null);
+    const [isSaving, setIsSaving] = useState(false);
 
     useEffect(() => {
         Promise.all([getJson('/api/v1/doctors/'), getJson('/api/v1/specializations/')])
@@ -34,7 +39,10 @@ function AdminDoctors() {
                 setDoctors(doctorsData);
                 setSpecializations(specsData);
             })
-            .catch(() => setError('Не удалось загрузить врачей'))
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось загрузить данные');
+                setError(`Загрузка врачей и специальностей. ${message}`);
+            })
             .finally(() => setIsLoading(false));
     }, []);
 
@@ -77,6 +85,7 @@ function AdminDoctors() {
 
     function handleSubmit(e) {
         e.preventDefault();
+        if (isSaving) return;
         if (isCreating) {
             if (!fullName.trim()) {
                 setFormError('Укажите ФИО врача');
@@ -92,7 +101,10 @@ function AdminDoctors() {
             }
         }
         const years = Number(experience);
-        if (!Number.isInteger(years) || years < 1) {
+        const shouldSendExperience =
+            isCreating || experience.trim() === '' || years !== editingDoctor?.experience_years;
+
+        if (shouldSendExperience && (!Number.isInteger(years) || years < 1)) {
             setFormError('Стаж — целое число лет, не меньше 1');
             return;
         }
@@ -106,7 +118,7 @@ function AdminDoctors() {
         }
 
         const doctorData = {
-            experience_years: years,
+            ...(shouldSendExperience ? { experience_years: years } : {}),
             bio: bio.trim(),
             photo_url: photoUrl.trim(),
             specializations_ids: specIds,
@@ -115,20 +127,14 @@ function AdminDoctors() {
         const body = isCreating
             ? { ...doctorData, user: { full_name: fullName.trim(), phone: '+7' + phoneDigits, email: email.trim().toLowerCase() } }
             : doctorData;
-
+        setFormError(null);
+        setIsSaving(true);
         authFetch(url, {
             method: isCreating ? 'POST' : 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
         })
-            .then((response) => {
-                if (!response.ok) {
-                    return response.json().then((data) => {
-                        throw new Error(data.detail);
-                    });
-                }
-                return response.json();
-            })
+            .then(handleResponse)
             .then((saved) => {
                 if (isCreating) {
                     setDoctors([...doctors, saved]);
@@ -136,15 +142,24 @@ function AdminDoctors() {
                     setDoctors(doctors.map((d) => (d.user_id === saved.user_id ? saved : d)));
                 }
                 closeForm();
+                showSaveNotice(isCreating ? 'Врач добавлен.' : 'Данные врача сохранены.');
             })
-            .catch((err) => setFormError(createErrors[err.message] || 'Не удалось сохранить врача'));
+            .catch((err) => {
+                const knownMessage = err.status < 500 &&
+                    typeof err.detail === 'string' &&
+                    Object.hasOwn(createErrors, err.detail)
+                    ? createErrors[err.detail]
+                    : null;
+                setFormError(knownMessage || getErrorMessage(err, 'Не удалось сохранить врача'));
+            })
+            .finally(() => setIsSaving(false));
     }
 
     if (isLoading) {
         return <p>Загрузка…</p>;
     }
     if (error) {
-        return <p>{error}</p>;
+        return <p className="errorMessage" role="alert">{error}</p>;
     }
 
     const editingDoctor = doctors.find((d) => d.user_id === editingId);
@@ -184,7 +199,7 @@ function AdminDoctors() {
                     <div className={styles.formGrid}>
                         <label className={styles.field}>
                             Стаж, лет
-                            <input type="number" min="1" className={styles.input} value={experience} onChange={(e) => setExperience(e.target.value)} />
+                            <input type="number" min={editingDoctor?.experience_years === 0 ? 0 : 1} className={styles.input} value={experience} onChange={(e) => setExperience(e.target.value)} />
                         </label>
                         <label className={styles.field}>
                             Фото (путь к файлу)
@@ -204,14 +219,20 @@ function AdminDoctors() {
                             </label>
                         ))}
                     </div>
-                    {formError && <p className={styles.formError}>{formError}</p>}
+                    {formError && <p className={styles.formError} role="alert">{formError}</p>}
                     <div className={styles.rowActions}>
                         <button type="button" className="secondary" onClick={closeForm}>Отмена</button>
-                        <button type="submit">{isCreating ? 'Добавить' : 'Сохранить'}</button>
+                        <button type="submit" disabled={isSaving}>{isSaving ? 'Сохраняем…' : isCreating ? 'Добавить' : 'Сохранить'}</button>
                     </div>
                 </form>
             )}
-
+            {editingDoctor && (
+                <DoctorCabinets
+                    key={editingId}
+                    doctorId={editingId}
+                    specializations={editingDoctor.specializations}
+                />
+            )}
             <div className={styles.tableWrap}>
                 <table className={styles.table}>
                     <thead>

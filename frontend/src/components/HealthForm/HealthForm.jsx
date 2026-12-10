@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import styles from './HealthForm.module.css';
 
-function HealthForm({ initial, onSave, submitLabel }) {
+function HealthForm({ initial, onSave, submitLabel, saveError }) {
     const [birthDate, setBirthDate] = useState(initial ? initial.birth_date : '');
     const [allergies, setAllergies] = useState(initial ? initial.allergies : '');
     const [chronic, setChronic] = useState(initial ? initial.chronic_diseas : '');
@@ -64,7 +64,7 @@ function HealthForm({ initial, onSave, submitLabel }) {
                     onChange={(e) => setChronic(e.target.value)}
                 />
             </label>
-            {error && <p className={styles.error}>{error}</p>}
+            {(error || saveError) && <p className={styles.error} role="alert">{error || saveError}</p>}
             <button type="submit" className={styles.submit}>{submitLabel}</button>
         </form>
     );

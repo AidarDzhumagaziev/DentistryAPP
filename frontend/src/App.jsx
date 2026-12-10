@@ -11,6 +11,7 @@ import AccountPage from './pages/AccountPage/AccountPage';
 import DoctorCabinetPage from './pages/DoctorCabinetPage/DoctorCabinetPage';
 import AdminPage from './pages/AdminPage/AdminPage';
 import BookingPage from './pages/BookingPage/BookingPage';
+import AboutPage from './pages/AboutPage/AboutPage';
 
 
 function App() {
@@ -20,6 +21,7 @@ function App() {
         <Route index element={<HomePage />} />
         <Route path="services" element={<ServicesPage />} />
         <Route path="doctors" element={<DoctorsPage />} />
+        <Route path="about" element={<AboutPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="doctor-cabinet" element={<ProtectedRoute roles={['doctor']}><DoctorCabinetPage /></ProtectedRoute>} />
         <Route path="admin" element={<ProtectedRoute roles={['admin']}><AdminPage /></ProtectedRoute>} />

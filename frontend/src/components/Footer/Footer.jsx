@@ -1,5 +1,6 @@
 import styles from './Footer.module.css';
 import { CLINIC } from '../../data/clinic';
+import { Link } from 'react-router-dom';
 
 function Footer() {
   return (
@@ -10,7 +11,10 @@ function Footer() {
           <a href={CLINIC.phoneLink} className={styles.phone}>{CLINIC.phone}</a> · {CLINIC.hours}
         </span>
       </div>
-      <span>© 2026 ДентаТайм</span>
+      <div className={styles.info}>
+        <Link to="/about" className={styles.about}>О нас</Link>
+        <span>© 2026 ДентаТайм</span>
+      </div>
     </footer>
   );
 }

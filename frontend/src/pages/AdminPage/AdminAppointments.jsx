@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getErrorMessage, handleResponse } from '../../utils/errors';
 import { authFetch, getJson } from '../../api/client';
 import { statusNames } from '../../data/mockAppointments';
 import FilterButtons from '../../components/FilterButtons/FilterButtons';
@@ -16,15 +17,20 @@ function formatDateTime(value) {
     return `${new Date(value).toLocaleDateString('ru-RU')} ${value.slice(11, 16)}`;
 }
 
-function loadAllAppointments() {
-    return authFetch('/api/v1/admin/appointments/?limit=1000').then((response) => {
-        if (!response.ok) {
-            throw new Error('Сервер ответил ошибкой');
-        }
-        return response.json();
-    });
-}
+function loadAppointments(query, doctorId, status) {
+    const params = new URLSearchParams({ limit: '1000' });
+    const text = query.trim().replace(/\s+/g, ' ');
+    const digits = text.replace(/\D/g, '');
+    const isPhoneQuery = digits.length > 0 && /^[+\d\s()-]+$/.test(text);
 
+    if (text) {
+        params.set('search', isPhoneQuery ? digits.replace(/^8(?=9\d)/, '7') : text);
+    }
+    if (doctorId) params.set('doctor_id', doctorId);
+    if (status !== null) params.set('status', status);
+
+    return authFetch(`/api/v1/admin/appointments/?${params}`).then(handleResponse);
+}
 function AdminAppointments() {
     const [doctors, setDoctors] = useState([]);
     const [doctorId, setDoctorId] = useState('');
@@ -32,30 +38,57 @@ function AdminAppointments() {
     const [appointments, setAppointments] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [doctorsError, setDoctorsError] = useState(null);
+    const [statusError, setStatusError] = useState(null);
     const [date, setDate] = useState('');
+    const [query, setQuery] = useState('');
 
     useEffect(() => {
-        Promise.all([getJson('/api/v1/doctors/'), loadAllAppointments()])
-            .then(([doctorsData, appointmentsData]) => {
-                setDoctors(doctorsData);
-                setAppointments(appointmentsData);
-            })
-            .catch(() => setError('Не удалось загрузить записи'))
-            .finally(() => setIsLoading(false));
+        getJson('/api/v1/doctors/')
+            .then(setDoctors)
+            .catch((err) => setDoctorsError(
+                getErrorMessage(err, 'Не удалось загрузить список врачей')
+            ));
     }, []);
 
+    useEffect(() => {
+        let ignore = false;
+        setIsLoading(true);
+        setError(null);
+
+        const timer = setTimeout(() => {
+            loadAppointments(query, doctorId, status)
+                .then((data) => {
+                    if (!ignore) setAppointments(data);
+                })
+                .catch((err) => {
+                    if (!ignore) setError(getErrorMessage(err, 'Не удалось загрузить записи'));
+                })
+                .finally(() => {
+                    if (!ignore) setIsLoading(false);
+                });
+        }, query.trim() ? 300 : 0);
+
+        return () => {
+            ignore = true;
+            clearTimeout(timer);
+        };
+    }, [query, doctorId, status]);
+
     function changeStatus(id, action) {
+        setStatusError(null);
+
         authFetch(`/api/v1/appointments/${id}/${action}`, { method: 'PATCH' })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Сервер ответил ошибкой');
-                }
-                return response.json();
-            })
+            .then(handleResponse)
             .then((updated) => {
-                setAppointments(appointments.map((a) => (a.id === id ? updated : a)));
+                setAppointments((current) =>
+                    current.map((item) => item.id === id ? updated : item)
+                );
             })
-            .catch(() => alert('Не удалось изменить статус записи'));
+            .catch((err) => {
+                const message = getErrorMessage(err, 'Не удалось изменить статус записи');
+                setStatusError(`Изменение статуса записи. ${message}`);
+            });
     }
 
     function cancelAppointment(id) {
@@ -65,28 +98,35 @@ function AdminAppointments() {
         changeStatus(id, 'cancel-by-admin');
     }
 
-    if (isLoading) {
-        return <p>Загрузка…</p>;
-    }
-    if (error) {
-        return <p>{error}</p>;
-    }
-
-    const shown = appointments.filter((a) =>
-        (doctorId === '' || String(a.doctor.user_id) === doctorId) &&
-        (status === null || a.status === status) &&
-        (date === '' || a.starts_at.slice(0, 10) === date)
-    );
-    shown.sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+    const shown = appointments
+        .filter((appointment) =>
+            date === '' || appointment.starts_at.slice(0, 10) === date
+        )
+        .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
 
     return (
         <div>
             <div className={styles.top}>
                 <h1>Записи</h1>
             </div>
-
+            {statusError && (
+                <p className="errorMessage" role="alert">{statusError}</p>
+            )}
+            {isLoading && <p role="status">Загружаем записи…</p>}
+            {error && <p className="errorMessage" role="alert">{error}</p>}
+            {doctorsError && <p className="errorMessage" role="alert">{doctorsError}</p>}
             <div className={styles.toolbar}>
                 <div className={styles.formGrid}>
+                    <label className={styles.field}>
+                        Поиск по записям
+                        <input
+                            type="search"
+                            className={styles.input}
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder="ФИО, телефон или услуга"
+                        />
+                    </label>
                     <label className={styles.field}>
                         Врач
                         <select className={styles.input} value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
@@ -110,11 +150,13 @@ function AdminAppointments() {
                 <FilterButtons items={statusFilters} selectedId={status} onSelect={setStatus} />
             </div>
 
-            {shown.length === 0 && (
-                <p className={styles.empty}>{status === 'scheduled' ? 'Все записи подтверждены.' : 'Записей нет.'}</p>
+            {!isLoading && !error && shown.length === 0 && (
+                <p className={styles.empty}>
+                    {query.trim() ? 'Записи не найдены.' : 'Нет записей по выбранным фильтрам.'}
+                </p>
             )}
 
-            {shown.length > 0 && (
+            {!isLoading && !error && shown.length > 0 && (
                 <div className={styles.tableWrap}>
                     <table className={styles.table}>
                         <thead>
