@@ -83,6 +83,40 @@ function AdminSchedules() {
     }, []);
 
     const selectedDoctor = doctors.find((doctor) => String(doctor.user_id) === doctorId);
+    const [cabinetAccess, setCabinetAccess] = useState(null);
+
+    const currentAccess = cabinetAccess?.doctorId === doctorId ? cabinetAccess : null;
+    const allowedCabinetIds = currentAccess?.ids ?? null;
+    const cabinetAccessError = currentAccess?.error ?? null;
+
+    const availableCabinets = cabinets.filter((cabinet) =>
+        allowedCabinetIds?.includes(cabinet.id)
+    );
+
+    useEffect(() => {
+        setCabinetAccess(null);
+        if (!doctorId) return;
+
+        let ignore = false;
+
+        authFetch(`/api/v1/doctors/${doctorId}/cabinets/`)
+            .then(handleResponse)
+            .then(({ cabinet_ids }) => {
+                if (!ignore) setCabinetAccess({ doctorId, ids: cabinet_ids });
+            })
+            .catch((err) => {
+                if (!ignore) {
+                    setCabinetAccess({
+                        doctorId,
+                        error: getErrorMessage(err, 'Не удалось загрузить кабинеты врача'),
+                    });
+                }
+            });
+
+        return () => {
+            ignore = true;
+        };
+    }, [doctorId]);
     const sortedSchedules = [...schedules].sort((a, b) => a.weekday - b.weekday);
 
     function loadSchedules(id) {
@@ -123,7 +157,7 @@ function AdminSchedules() {
 
     function resetForm() {
         setWeekday('1');
-        setCabinetId(cabinets.length > 0 ? String(cabinets[0].id) : '');
+        setCabinetId('');
         setStartTime('09:00');
         setEndTime('18:00');
         setEditingId(null);
@@ -148,6 +182,14 @@ function AdminSchedules() {
 
     function handleSubmit(e) {
         e.preventDefault();
+        if (!availableCabinets.some((cabinet) => String(cabinet.id) === cabinetId)) {
+            setFormError(cabinetAccessError || (
+                allowedCabinetIds === null
+                    ? 'Дождитесь загрузки кабинетов врача'
+                    : 'Выберите кабинет, назначенный этому врачу'
+            ));
+            return;
+        }
 
         if (!cabinetId || !startTime || !endTime) {
             setFormError('Заполните кабинет, начало и конец смены');
@@ -169,18 +211,18 @@ function AdminSchedules() {
                 end_time: endTime,
             }
         )
-        .then(async (response) => {
-            if (!response.ok) await handleResponse(response);
-            resetForm();
-            loadSchedules(doctorId);
-        })
-        .catch((err) => {
-            const message = err.status === 409
-                ? 'Кабинет занят или у врача уже есть смена в это время'
-                : getErrorMessage(err, 'Не удалось сохранить смену');
+            .then(async (response) => {
+                if (!response.ok) await handleResponse(response);
+                resetForm();
+                loadSchedules(doctorId);
+            })
+            .catch((err) => {
+                const message = err.status === 409
+                    ? 'Кабинет занят или у врача уже есть смена в это время'
+                    : getErrorMessage(err, 'Не удалось сохранить смену');
 
-            setFormError(message);
-        });
+                setFormError(message);
+            });
     }
 
     function remove(id) {
@@ -246,18 +288,18 @@ function AdminSchedules() {
                 reason,
             }
         )
-        .then(async (response) => {
-            if (!response.ok) await handleResponse(response);
-            resetExceptionForm();
-            loadSchedules(doctorId);
-        })
-        .catch((err) => {
-            const message = err.status === 409
-                ? 'На эти даты у врача уже есть отпуск или больничный'
-                : getErrorMessage(err, 'Не удалось сохранить отпуск или больничный');
+            .then(async (response) => {
+                if (!response.ok) await handleResponse(response);
+                resetExceptionForm();
+                loadSchedules(doctorId);
+            })
+            .catch((err) => {
+                const message = err.status === 409
+                    ? 'На эти даты у врача уже есть отпуск или больничный'
+                    : getErrorMessage(err, 'Не удалось сохранить отпуск или больничный');
 
-            setExceptionFormError(message);
-        });
+                setExceptionFormError(message);
+            });
     }
 
     function removeException(id) {
@@ -339,10 +381,19 @@ function AdminSchedules() {
                                     Кабинет
                                     <select
                                         className={styles.input}
-                                        value={cabinetId}
+                                        value={availableCabinets.some((cabinet) => String(cabinet.id) === cabinetId) ? cabinetId : ''}
                                         onChange={(e) => setCabinetId(e.target.value)}
                                     >
-                                        {cabinets.map((cabinet) => (
+                                        <option value="">
+                                            {cabinetAccessError
+                                                ? 'Не удалось загрузить кабинеты'
+                                                : allowedCabinetIds === null
+                                                    ? 'Загрузка кабинетов…'
+                                                    : availableCabinets.length === 0
+                                                        ? 'Врачу не назначены кабинеты'
+                                                        : 'Выберите кабинет'}
+                                        </option>
+                                        {availableCabinets.map((cabinet) => (
                                             <option key={cabinet.id} value={cabinet.id}>№{cabinet.number}</option>
                                         ))}
                                     </select>
