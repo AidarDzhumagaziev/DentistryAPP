@@ -22,6 +22,7 @@ from .schemas import (
     DoctorCreate,
     DoctorProfileRead,
     DoctorProfileUpdate,
+    DoctorProfileUserRead,
     DoctorRead,
     DoctorUpdate,
     DoctorUpdatePartial,
@@ -82,7 +83,8 @@ async def read_doctor_profile(
     profile = DoctorRead.model_validate(doctor, from_attributes=True)
     cabinets = await get_assigned_cabinets(session, doctor.user_id)
     return DoctorProfileRead(
-        **profile.model_dump(),
+        **profile.model_dump(exclude={"user"}),
+        user=DoctorProfileUserRead.model_validate(doctor.user, from_attributes=True),
         cabinets=[
             CabinetRead.model_validate(cabinet, from_attributes=True)
             for cabinet in cabinets
@@ -110,8 +112,28 @@ async def update_my_doctor_profile(
     doctor = await orm_get_doctor(session, user.id, for_update=True)
     if doctor is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Doctor not found")
-    for field, value in profile_update.model_dump(exclude_unset=True).items():
-        setattr(doctor, field, value)
+    changes = profile_update.model_dump(exclude_unset=True)
+    contact_fields = {"full_name", "email", "phone"}
+    if contact_fields.intersection(changes):
+        await session.refresh(
+            user, ["full_name", "email", "phone"], with_for_update=True
+        )
+    for field, value in changes.items():
+        setattr(user if field in contact_fields else doctor, field, value)
+
+    try:
+        await session.flush()
+    except IntegrityError as error:
+        constraint = getattr(error.orig.__cause__, "constraint_name", None)
+        details = {
+            "uq_users_email": "Email already registered",
+            "uq_users_phone": "Phone already registered",
+        }
+        if constraint not in details:
+            raise
+        await session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, details[constraint]) from error
+
     profile = await read_doctor_profile(session, doctor)
     await session.commit()
     return profile
