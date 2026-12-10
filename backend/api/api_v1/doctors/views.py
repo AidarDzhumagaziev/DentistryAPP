@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.api_v1.appointments.crud import orm_get_appointments_by_doctor_id
 from api.api_v1.appointments.schemas import AppointmentAdminRead, AppointmentDoctorRead
 from api.api_v1.auth.validation import require_role
+from api.api_v1.cabinets.schemas import CabinetRead
 from api.api_v1.schedules.crud import (
     orm_get_schedule_exceptions_by_doctor_id,
     orm_get_work_schedules,
@@ -19,17 +20,24 @@ from common.enums.enums_db import RoleType
 from .schemas import (
     DoctorCabinets,
     DoctorCreate,
+    DoctorProfileRead,
+    DoctorProfileUpdate,
     DoctorRead,
     DoctorUpdate,
     DoctorUpdatePartial,
 )
 from .crud import (
     orm_create_doctor,
+    orm_get_doctor,
     orm_update_doctor,
     orm_delete_doctor,
 )
 from .dependecies import doctor_by_id, get_all_doctors
-from .cabinet_access import get_doctor_cabinet_ids, replace_doctor_cabinets
+from .cabinet_access import (
+    get_assigned_cabinets,
+    get_doctor_cabinet_ids,
+    replace_doctor_cabinets,
+)
 
 from core.db_helper import db_helper
 from core.models import Doctor, User
@@ -66,6 +74,47 @@ async def get_doctors(
     doctors: list[DoctorRead] = Depends(get_all_doctors),
 ):
     return doctors
+
+
+async def read_doctor_profile(
+    session: AsyncSession, doctor: Doctor
+) -> DoctorProfileRead:
+    profile = DoctorRead.model_validate(doctor, from_attributes=True)
+    cabinets = await get_assigned_cabinets(session, doctor.user_id)
+    return DoctorProfileRead(
+        **profile.model_dump(),
+        cabinets=[
+            CabinetRead.model_validate(cabinet, from_attributes=True)
+            for cabinet in cabinets
+        ],
+    )
+
+
+@router.get("/me/", response_model=DoctorProfileRead)
+async def get_my_doctor_profile(
+    session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
+    user: User = Depends(require_role(RoleType.DOCTOR)),
+):
+    doctor = await orm_get_doctor(session, user.id)
+    if doctor is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Doctor not found")
+    return await read_doctor_profile(session, doctor)
+
+
+@router.patch("/me/", response_model=DoctorProfileRead)
+async def update_my_doctor_profile(
+    session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
+    profile_update: DoctorProfileUpdate,
+    user: User = Depends(require_role(RoleType.DOCTOR)),
+):
+    doctor = await orm_get_doctor(session, user.id, for_update=True)
+    if doctor is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Doctor not found")
+    for field, value in profile_update.model_dump(exclude_unset=True).items():
+        setattr(doctor, field, value)
+    profile = await read_doctor_profile(session, doctor)
+    await session.commit()
+    return profile
 
 
 @router.get("/{doctor_id}/", response_model=DoctorRead)

@@ -49,6 +49,16 @@ async def get_doctor_cabinet_ids(session: AsyncSession, doctor_id: int) -> list[
     return list(await session.scalars(stmt))
 
 
+async def get_assigned_cabinets(session: AsyncSession, doctor_id: int) -> list[Cabinet]:
+    stmt = (
+        select(Cabinet)
+        .join(DoctorCabinet, DoctorCabinet.cabinet_id == Cabinet.id)
+        .where(DoctorCabinet.doctor_id == doctor_id)
+        .order_by(Cabinet.number, Cabinet.id)
+    )
+    return list(await session.scalars(stmt))
+
+
 async def replace_doctor_cabinets(
     session: AsyncSession, doctor_id: int, cabinet_ids: list[int]
 ) -> list[int]:
