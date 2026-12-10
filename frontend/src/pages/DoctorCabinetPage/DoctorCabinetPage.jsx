@@ -155,25 +155,24 @@ function DoctorCabinetPage() {
 
 function DoctorProfile() {
     const [profile, setProfile] = useState(null);
-    const [email, setEmail] = useState('');
     const [draft, setDraft] = useState(null);
     const [loadError, setLoadError] = useState('');
     const [saveError, setSaveError] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [notice, setNotice] = useState('');
+    useEffect(() => {
+    if (!notice) return;
+
+    const timer = setTimeout(() => setNotice(''), 3000);
+    return () => clearTimeout(timer);
+}, [notice]);
 
     useEffect(() => {
         const controller = new AbortController();
-        const options = { signal: controller.signal };
-
-        Promise.all([
-            authFetch('/api/v1/doctors/me/', options).then(handleResponse),
-            authFetch('/api/v1/users/me/', options).then(handleResponse),
-        ])
-            .then(([doctor, account]) => {
-                if (controller.signal.aborted) return;
-                setProfile(doctor);
-                setEmail(account.email || '');
+        authFetch('/api/v1/doctors/me/', { signal: controller.signal })
+            .then(handleResponse)
+            .then((doctor) => {
+                if (!controller.signal.aborted) setProfile(doctor);
             })
             .catch((err) => {
                 if (controller.signal.aborted) return;
@@ -187,6 +186,9 @@ function DoctorProfile() {
         setNotice('');
         setSaveError('');
         setDraft({
+            full_name: profile.user.full_name,
+            email: profile.user.email ?? '',
+            phone: profile.user.phone,
             bio: profile.bio,
             photo_url: profile.photo_url,
             experience_years: String(profile.experience_years),
@@ -203,13 +205,26 @@ function DoctorProfile() {
         if (isSaving) return;
 
         setSaveError('');
+        if (!draft.full_name.trim()) {
+            setSaveError('Укажите ФИО.');
+            return;
+        }
+
+        if (profile.user.email && !draft.email.trim()) {
+            setSaveError('Введите новую почту. Удаление почты пока недоступно.');
+            return;
+        }
         setIsSaving(true);
+
 
         try {
             const response = await authFetch('/api/v1/doctors/me/', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    full_name: draft.full_name.trim(),
+                    phone: draft.phone.trim(),
+                    ...(draft.email.trim() ? { email: draft.email.trim() } : {}),
                     bio: draft.bio.trim(),
                     photo_url: draft.photo_url.trim(),
                     experience_years: Number(draft.experience_years),
@@ -219,8 +234,15 @@ function DoctorProfile() {
             setProfile(await handleResponse(response));
             setDraft(null);
             setNotice('Профиль сохранён.');
-        } catch (err) {
-            setSaveError(getErrorMessage(err, 'Не удалось сохранить профиль врача.'));
+            const conflictMessages = {
+                'Email already registered': 'Эта почта уже занята.',
+                'Phone already registered': 'Этот телефон уже занят.',
+            };
+
+            setSaveError(
+                conflictMessages[err.detail] ||
+                getErrorMessage(err, 'Не удалось сохранить профиль врача.')
+            );
         } finally {
             setIsSaving(false);
         }
@@ -245,7 +267,7 @@ function DoctorProfile() {
                 <dt>ФИО</dt>
                 <dd>{profile.user.full_name}</dd>
                 <dt>Email</dt>
-                <dd>{email || '—'}</dd>
+                <dd>{profile.user.email || '—'}</dd>
                 <dt>Телефон</dt>
                 <dd>{profile.user.phone || '—'}</dd>
                 <dt>Специальности</dt>
@@ -265,11 +287,31 @@ function DoctorProfile() {
                 )}
             </dl>
 
-            {notice && <p role="status">{notice}</p>}
+            {notice && (
+    <div className={styles.profileToast} role="status">
+        {notice}
+    </div>
+)}
 
             {draft ? (
                 <form className={styles.profileForm} onSubmit={saveProfile}>
                     <fieldset disabled={isSaving}>
+                        <label>
+                            ФИО
+                            <input name="full_name" required maxLength={100}
+                                value={draft.full_name} onChange={changeField} />
+                        </label>
+                        <label>
+                            Почта
+                            <input type="email" name="email" maxLength={50}
+                                value={draft.email} onChange={changeField} />
+                        </label>
+                        <label>
+                            Телефон
+                            <input type="tel" name="phone" required pattern="[+][0-9]{11}"
+                                placeholder="+79991234567" title="Плюс и 11 цифр без пробелов"
+                                value={draft.phone} onChange={changeField} />
+                        </label>
                         <label>
                             Описание
                             <textarea name="bio" rows={4} value={draft.bio} onChange={changeField} />
