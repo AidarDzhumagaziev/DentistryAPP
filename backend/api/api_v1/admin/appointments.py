@@ -62,6 +62,7 @@ async def get_appointments(
     status: AppointmentStatus | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
+    starts_before: datetime | None = None,
     limit: int = 50,
     offset: int = 0,
 ):
@@ -73,6 +74,7 @@ async def get_appointments(
         search=search,
         date_from=date_from,
         date_to=date_to,
+        starts_before=starts_before,
         limit=limit,
         offset=offset,
     )
