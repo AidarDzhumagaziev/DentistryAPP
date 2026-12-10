@@ -2,6 +2,7 @@ import { statusNames } from '../../data/mockAppointments';
 import { useState, useEffect } from 'react';
 import { authFetch } from '../../api/client';
 import { getErrorMessage, handleResponse } from '../../utils/errors';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import MedicalRecord from '../../components/MedicalRecord/MedicalRecord';
 
 import styles from './DoctorCabinetPage.module.css';
@@ -154,18 +155,12 @@ function DoctorCabinetPage() {
 }
 
 function DoctorProfile() {
+    const showSaveNotice = useSaveNotice();
     const [profile, setProfile] = useState(null);
     const [draft, setDraft] = useState(null);
     const [loadError, setLoadError] = useState('');
     const [saveError, setSaveError] = useState('');
     const [isSaving, setIsSaving] = useState(false);
-    const [notice, setNotice] = useState('');
-    useEffect(() => {
-    if (!notice) return;
-
-    const timer = setTimeout(() => setNotice(''), 3000);
-    return () => clearTimeout(timer);
-}, [notice]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -183,7 +178,6 @@ function DoctorProfile() {
     }, []);
 
     function startEditing() {
-        setNotice('');
         setSaveError('');
         setDraft({
             full_name: profile.user.full_name,
@@ -233,7 +227,8 @@ function DoctorProfile() {
 
             setProfile(await handleResponse(response));
             setDraft(null);
-            setNotice('Профиль сохранён.');
+            showSaveNotice('Профиль сохранён.');
+        } catch (err) {
             const conflictMessages = {
                 'Email already registered': 'Эта почта уже занята.',
                 'Phone already registered': 'Этот телефон уже занят.',
@@ -286,12 +281,6 @@ function DoctorProfile() {
                     </>
                 )}
             </dl>
-
-            {notice && (
-    <div className={styles.profileToast} role="status">
-        {notice}
-    </div>
-)}
 
             {draft ? (
                 <form className={styles.profileForm} onSubmit={saveProfile}>
