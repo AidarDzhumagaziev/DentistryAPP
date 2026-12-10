@@ -1,8 +1,18 @@
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, field_validator
+from typing import Annotated
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    PositiveInt,
+    StringConstraints,
+    field_validator,
+)
 
 from api.api_v1.cabinets.schemas import CabinetRead
 from api.api_v1.specializations.schemas import SpecializationRead
-from api.api_v1.users.schemas import UserAdminCreate, UserRead, UserShortRead
+from api.api_v1.users.schemas import UserAdminCreate, UserBase, UserShortRead
 
 
 class DoctorBase(BaseModel):
@@ -36,13 +46,23 @@ class DoctorRead(DoctorBase):
     specializations: list[DoctorSpecializationRead]
 
 
+class DoctorProfileUserRead(UserShortRead):
+    email: str | None
+
+
 class DoctorProfileRead(DoctorRead):
+    user: DoctorProfileUserRead
     cabinets: list[CabinetRead]
 
 
 class DoctorProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    full_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ] | None = None
+    email: EmailStr | None = Field(default=None, max_length=50)
+    phone: str | None = Field(default=None, pattern=r"^\+[0-9]{11}$")
     bio: str | None = None
     photo_url: str | None = Field(default=None, max_length=255)
     experience_years: int | None = Field(default=None, ge=0, le=2_147_483_647)
@@ -53,6 +73,11 @@ class DoctorProfileUpdate(BaseModel):
         if value is None:
             raise ValueError("Field cannot be null")
         return value
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return UserBase.normalize_email(value)
 
 
 class DoctorUpdate(DoctorBase):
