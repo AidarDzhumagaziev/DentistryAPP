@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 
 from api.api_v1.specializations.schemas import SpecializationRead
 from api.api_v1.users.schemas import UserAdminCreate, UserRead, UserShortRead
@@ -49,3 +49,7 @@ class DoctorUpdatePartial(DoctorUpdate):
 class DoctorShortRead(BaseModel):
     user_id: int
     user: UserShortRead
+
+
+class DoctorCabinets(BaseModel):
+    cabinet_ids: list[PositiveInt]

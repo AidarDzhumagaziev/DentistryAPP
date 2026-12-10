@@ -1,10 +1,10 @@
-from datetime import time
 from logging import getLogger
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Path, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.api_v1.doctors.cabinet_access import lock_doctor
 from core.models import WorkSchedule, ScheduleException
 from core.db_helper import db_helper
 
@@ -14,7 +14,7 @@ from .schemas import (
     ScheduleExceptionUpdate,
     ScheduleExceptionUpdatePartial,
 )
-from .validation import validate_time_range, validate_schedule_no_conflict
+from .validation import validate_time_range, validate_schedule_cabinet
 from .crud import (
     orm_get_work_schedule_by_id,
     orm_update_work_schedule,
@@ -40,10 +40,21 @@ async def work_schedule_by_id(
     )
 
 
+async def locked_work_schedule(
+    session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
+    schedule: WorkSchedule = Depends(work_schedule_by_id),
+) -> WorkSchedule:
+    await lock_doctor(session, schedule.doctor_id)
+    current = await session.get(WorkSchedule, schedule.id, populate_existing=True)
+    if current is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Work schedule not found")
+    return current
+
+
 async def get_work_schedule_updating(
     session: Annotated[AsyncSession, Depends(db_helper.session_getter)],
     schedule_update: WorkScheduleUpdatePartial | WorkScheduleUpdate,
-    schedule: WorkSchedule = Depends(work_schedule_by_id),
+    schedule: WorkSchedule = Depends(locked_work_schedule),
 ) -> WorkSchedule:
     partial = False if isinstance(schedule_update, WorkScheduleUpdate) else True
     new_start = (
@@ -62,7 +73,7 @@ async def get_work_schedule_updating(
         else schedule.cabinet_id
     )
     validate_time_range(new_start, new_end)
-    await validate_schedule_no_conflict(
+    await validate_schedule_cabinet(
         session=session,
         doctor_id=schedule.doctor_id,
         cabinet_id=cabinet_id,

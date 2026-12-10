@@ -16,12 +16,12 @@ from api.api_v1.medical_records.schemas import (
     MedicalRecordRead,
     MedicalRecordUpdatePartial,
 )
-from api.api_v1.schedules.crud import orm_get_work_schedule_by_datetime
 from common.enums.enums_db import AppointmentStatus, RoleType
 
 from core.db_helper import db_helper
 from core.models import Appointment, User, MedicalRecord
 
+from .comments import router as comments_router
 from .crud import (
     orm_create_appointment,
     orm_get_appointment,
@@ -48,6 +48,7 @@ from .schemas import (
 logger = getLogger(__name__)
 
 router = APIRouter(tags=["Appointments"])
+router.include_router(comments_router)
 
 
 @router.post(
@@ -64,7 +65,7 @@ async def create_appointment(
     schedule = await validate_appointment(
         session=session,
         appointment_create=appointment_create,
-        user=current_user,
+        patient_id=current_user.id,
     )
     new_appointment = await orm_create_appointment(
         session=session,

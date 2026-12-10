@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from common.enums.enums_db import AppointmentStatus, _appointment_status_values
@@ -71,3 +71,18 @@ class MedicalRecord(Base, TimeStampMixin):
     treatment_plan: Mapped[str | None]
 
     appointment: Mapped["Appointment"] = relationship(back_populates="medical_record")
+
+
+class AppointmentComment(Base):
+    __tablename__ = "appointment_comments"
+
+    appointment_id: Mapped[int] = mapped_column(
+        ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True
+    )
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

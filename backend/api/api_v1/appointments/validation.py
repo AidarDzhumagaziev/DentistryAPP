@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta
-from logging import getLogger
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +8,11 @@ from api.api_v1.appointments.crud import (
     orm_get_conflict_between_appointment,
     orm_has_prior_consultation,
 )
-from api.api_v1.doctors.crud import orm_get_doctor
+from api.api_v1.doctors.cabinet_access import (
+    lock_cabinet,
+    lock_doctor,
+    require_allowed_cabinet,
+)
 from api.api_v1.schedules.crud import (
     orm_get_schedule_exception_by_day,
     orm_get_work_schedule_by_datetime,
@@ -17,85 +20,84 @@ from api.api_v1.schedules.crud import (
 from api.api_v1.services.crud import orm_get_consultation_service, orm_get_service
 
 from common.enums.enums_db import AppointmentStatus
-from core.models import Doctor, Service, Cabinet, Appointment, User, WorkSchedule
 from core.config import settings
+from core.models import Appointment, Cabinet, Doctor, Patient, Service, User, WorkSchedule
 
 from .schemas import AppointmentCreate
 
-logger = getLogger(__name__)
-
-
 async def validate_appointment(
-    session: AsyncSession, appointment_create: AppointmentCreate, user: User
+    session: AsyncSession,
+    appointment_create: AppointmentCreate,
+    patient_id: int,
+    existing_appointment: Appointment | None = None,
 ) -> WorkSchedule:
-    doctor, service = await _get_appointment_entities(
-        session=session, appointment_create=appointment_create
-    )
-    expected_duration = timedelta(minutes=service.duration_min)
-    if appointment_create.ends_at - appointment_create.starts_at != expected_duration:
+    starts_at = appointment_create.starts_at.astimezone(settings.timezone.europe_moscow)
+    ends_at = appointment_create.ends_at.astimezone(settings.timezone.europe_moscow)
+    if starts_at.date() != ends_at.date():
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Appointment duration must match service duration",
+            detail="Appointment must start and end on the same workday",
         )
-    await check_consultation_for_service(
-        session=session,
-        service=service,
-        starts_at=appointment_create.starts_at,
-        patient_id=user.id,
-    )
+
+    # Keep the doctor, cabinet and patient locked until the appointment is saved.
+    doctor = await lock_doctor(session, appointment_create.doctor_id)
+    if not doctor.is_active:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Doctor not found")
+
+    if existing_appointment is None:
+        service = await orm_get_service(session, appointment_create.service_id)
+        if service is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Service not found")
+        if ends_at - starts_at != timedelta(minutes=service.duration_min):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Appointment duration must match service duration",
+            )
+        await check_consultation_for_service(session, service, starts_at, patient_id)
+    else:
+        service = existing_appointment.service
+
     schedule = await resolve_work_schedule(
-        session=session, appointment_create=appointment_create
+        session, doctor.user_id, starts_at, ends_at
     )
-    _check_appointment_compatibility(
-        doctor=doctor, service=service, cabinet=schedule.cabinet
-    )
+    cabinet = await lock_cabinet(session, schedule.cabinet_id)
+    await require_allowed_cabinet(session, doctor.user_id, cabinet.id)
+    await session.refresh(doctor, ["specializations"])
+    _check_appointment_compatibility(doctor, service, cabinet)
+
+    if await session.get(Patient, patient_id, with_for_update=True) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
+    if starts_at <= datetime.now(tz=settings.timezone.europe_moscow):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Cannot book appointment in the past"
+        )
+
     await is_slot_available(
         session=session,
         appointment_create=appointment_create,
-        work_schedule=schedule,
-        patient_id=user.id,
+        cabinet_id=cabinet.id,
+        patient_id=patient_id,
+        exclude_appointment_id=existing_appointment.id if existing_appointment else None,
     )
     return schedule
 
 
 async def resolve_work_schedule(
-    session: AsyncSession, appointment_create: AppointmentCreate
+    session: AsyncSession, doctor_id: int, starts_at: datetime, ends_at: datetime
 ) -> WorkSchedule:
     schedule = await orm_get_work_schedule_by_datetime(
         session=session,
-        doctor_id=appointment_create.doctor_id,
-        isoweekday=appointment_create.starts_at.isoweekday(),
-        start_time=appointment_create.starts_at.time(),
-        end_time=appointment_create.ends_at.time(),
+        doctor_id=doctor_id,
+        isoweekday=starts_at.isoweekday(),
+        start_time=starts_at.time(),
+        end_time=ends_at.time(),
     )
     if not schedule:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Doctor is now working at this time",
+            detail="Doctor is not working at this time",
         )
     return schedule
-
-
-async def _get_appointment_entities(
-    session: AsyncSession, appointment_create: AppointmentCreate
-) -> tuple[Doctor, Service]:
-    doctor = await orm_get_doctor(
-        session=session, doctor_id=appointment_create.doctor_id
-    )
-    if not doctor:
-        logger.warning(f"Doctor {appointment_create.doctor_id} not found")
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Doctor not found"
-        )
-    service = await orm_get_service(
-        session=session, service_id=appointment_create.service_id
-    )
-    if not service:
-        logger.warning(f"Service {appointment_create.service_id} not found")
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Service not found"
-        )
-    return doctor, service
 
 
 def _check_appointment_compatibility(
@@ -118,31 +120,16 @@ def _check_appointment_compatibility(
 async def is_slot_available(
     session: AsyncSession,
     appointment_create: AppointmentCreate,
-    work_schedule: WorkSchedule,
+    cabinet_id: int,
     patient_id: int,
+    exclude_appointment_id: int | None,
 ):
-    if appointment_create.starts_at <= datetime.now(tz=settings.timezone.europe_moscow):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Cannot book appointment in the past",
-        )
-    if not work_schedule:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Doctor is not working at this day",
-        )
-    if (
-        work_schedule.start_time > appointment_create.starts_at.time()
-        or work_schedule.end_time < appointment_create.ends_at.time()
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Slot is outside doctor`s work schedule",
-        )
     schedule_exception = await orm_get_schedule_exception_by_day(
         session=session,
         doctor_id=appointment_create.doctor_id,
-        target_date=appointment_create.starts_at.date(),
+        target_date=appointment_create.starts_at.astimezone(
+            settings.timezone.europe_moscow
+        ).date(),
     )
     if schedule_exception:
         raise HTTPException(
@@ -150,7 +137,10 @@ async def is_slot_available(
             detail="Doctor is unavailable at this time",
         )
     conflict = await orm_get_conflict_between_appointment(
-        session=session, appointment=appointment_create
+        session=session,
+        appointment=appointment_create,
+        cabinet_id=cabinet_id,
+        exclude_appointment_id=exclude_appointment_id,
     )
     if conflict:
         raise HTTPException(
@@ -161,6 +151,7 @@ async def is_slot_available(
         patient_id=patient_id,
         start=appointment_create.starts_at,
         end=appointment_create.ends_at,
+        exclude_appointment_id=exclude_appointment_id,
     )
     if patient_conflict:
         raise HTTPException(

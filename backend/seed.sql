@@ -97,6 +97,10 @@ WHERE NOT EXISTS (
     SELECT 1 FROM work_schedules w WHERE w.doctor_id = u.id AND w.weekday = wd.weekday
 );
 
+INSERT INTO doctor_cabinets (doctor_id, cabinet_id)
+SELECT DISTINCT doctor_id, cabinet_id FROM work_schedules
+ON CONFLICT DO NOTHING;
+
 -- Тестовые пациенты с анкетой и записями в разных статусах.
 -- Даты считаются от дня запуска скрипта, поэтому записи всегда «свежие».
 -- Если дата попала на выходной, запись переносится на ближайший будний день.
