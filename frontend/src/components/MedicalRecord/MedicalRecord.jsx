@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { authFetch } from '../../api/client';
 import { getErrorMessage, handleResponse } from '../../utils/errors';
+import { useSaveNotice } from '../../context/useSaveNotice';
 import styles from './MedicalRecord.module.css';
 
 const fields = [
@@ -11,6 +12,7 @@ const fields = [
 ];
 
 function MedicalRecord({ appointmentId, editable }) {
+    const showSaveNotice = useSaveNotice();
     const [record, setRecord] = useState(undefined);
     const [isEditing, setIsEditing] = useState(false);
     const [form, setForm] = useState({});
@@ -68,6 +70,7 @@ function MedicalRecord({ appointmentId, editable }) {
             .then((data) => {
                 setRecord(data);
                 setIsEditing(false);
+                showSaveNotice('Заключение сохранено.');
             })
             .catch((err) => {
                 const message = getErrorMessage(err, 'Не удалось сохранить заключение');
